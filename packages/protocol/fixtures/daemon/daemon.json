@@ -1,0 +1,8 @@
+[
+	{ "type": "request", "id": "h", "method": "hello", "params": { "protocolVersion": 1, "daemonVersion": "2.0.0", "credential": "node", "memoryMb": 16384, "cpu": 8.5 } },
+	{ "type": "event", "name": "instance.status", "data": { "botId": 7, "generation": 3, "state": "failed", "reason": "A imagem não foi encontrada" } },
+	{ "type": "event", "name": "instance.status", "data": { "botId": 7, "generation": 3, "state": "running", "reason": null } },
+	{ "type": "event", "name": "instance.stats", "data": { "botId": 7, "cpuPercent": 12.5, "memoryMb": 180.25 } },
+	{ "type": "event", "name": "instance.log", "data": { "botId": 7, "lines": [{ "at": "2026-12-23T12:00:00Z", "stream": "stderr", "text": "" }] } },
+	{ "type": "response", "id": "1", "result": null }
+]

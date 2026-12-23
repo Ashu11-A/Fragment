@@ -1,0 +1,7 @@
+[
+	{ "type": "request", "id": "1", "method": "instance.apply", "params": { "botId": 7, "generation": 3, "state": "running", "image": "ghcr.io/ashu11-a/fragment-bot@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "memoryMb": 512, "cpu": 0.5, "credential": "7.1.abc", "plugins": [{ "key": "ticket", "version": "2.0.0", "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "signature": "c2ln", "url": "/api/daemon/plugins/9" }] } },
+	{ "type": "request", "id": "2", "method": "instance.remove", "params": { "botId": 7, "deleteData": true } },
+	{ "type": "event", "name": "instance.ready", "data": { "botId": 7, "generation": 3 } },
+	{ "type": "response", "id": "h", "result": { "instances": [], "publicKeys": ["a2V5"] } },
+	{ "type": "response", "id": "h", "error": { "code": "unauthorized", "message": "Credencial recusada" } }
+]

@@ -1,44 +1,26 @@
 {
-  "name": "fragment",
-  "version": "1.0.0",
-  "type": "module",
-  "workspaces": {
-    "packages": ["server", "core", "dashboard", "packages/*", "plugins/*", "packages/socket"],
-    "catalog": {
-      "zod": "^3.24.2"
-    }
-  },
-  "scripts": {
-    "dev": "cd packages/build && bun run dev",
-    "build": "bun packages/build/src/release.ts",
-    "update": "bun packages/build/src/update.ts",
-    "lint": "bun --filter '*' lint",
-    "list": "bun outdated --filter \"*\"",
-    "check": "knip"
-  },
-  "peerDependencies": {
-    "typescript": "^5.9.3"
-  },
-  "devDependencies": {
-    "@eslint/js": "^9.39.4",
-    "@types/cli-progress": "^3.11.6",
-    "chalk": "^5.6.2",
-    "eslint": "^9.39.4",
-    "globals": "^15.15.0",
-    "typescript-eslint": "^8.58.2"
-  },
-  "optionalDependencies": {
-    "bufferutil": "^4.1.0",
-    "utf-8-validate": "^5.0.10"
-  },
-  "trustedDependencies": [
-    "bufferutil",
-    "esbuild",
-    "msgpackr-extract",
-    "protobufjs",
-    "utf-8-validate"
-  ],
-  "overrides": {
-    "unplugin": "2.3.11"
-  }
+	"name": "fragment",
+	"private": true,
+	"type": "module",
+	"packageManager": "bun@1.4.0",
+	"workspaces": {
+		"packages": ["apps/*", "packages/*", "plugins/*"],
+		"catalog": {
+			"zod": "4.6.7"
+		}
+	},
+	"scripts": {
+		"generate": "bun --filter '*' generate",
+		"lint": "eslint .",
+		"typecheck": "bun --filter '*' typecheck",
+		"test": "bun test"
+	},
+	"devDependencies": {
+		"@eslint/js": "10.0.1",
+		"@stylistic/eslint-plugin": "^5.0.0",
+		"@types/bun": "1.5.0",
+		"eslint": "10.17.0",
+		"typescript": "~6.0.0",
+		"typescript-eslint": "8.77.0"
+	}
 }
