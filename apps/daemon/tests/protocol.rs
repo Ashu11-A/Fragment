@@ -1,4 +1,4 @@
-use fragment_daemon::protocol::{ApiToDaemon, DaemonToApi, HelloResult};
+use fragment_daemon::protocol::{ApiToDaemon, DaemonToApi, HelloResult, Manifest};
 use serde::{Serialize, de::DeserializeOwned};
 use serde_json::{Value, json};
 
@@ -28,7 +28,8 @@ fn reads_shared_fixtures() {
 			ApiToDaemon::Remove(_),
 			ApiToDaemon::ReadyEvent(_),
 			ApiToDaemon::Success(_),
-			ApiToDaemon::Failure(_)
+			ApiToDaemon::Failure(_),
+			ApiToDaemon::Inspect(_)
 		]
 	));
 	let ApiToDaemon::Success(hello) = &api[3] else {
@@ -44,9 +45,15 @@ fn reads_shared_fixtures() {
 			DaemonToApi::StatusEvent(_),
 			DaemonToApi::StatsEvent(_),
 			DaemonToApi::LogEvent(_),
+			DaemonToApi::Success(_),
 			DaemonToApi::Success(_)
 		]
 	));
+	let DaemonToApi::Success(inspected) = &daemon[6] else {
+		unreachable!()
+	};
+	let manifest = serde_json::from_value::<Manifest>(inspected.result.clone()).unwrap();
+	assert_eq!(serde_json::to_value(manifest).unwrap(), inspected.result);
 }
 
 #[test]

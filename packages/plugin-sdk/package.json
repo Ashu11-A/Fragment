@@ -1,0 +1,19 @@
+{
+	"name": "@fragment/plugin-sdk",
+	"version": "2.0.0",
+	"private": true,
+	"type": "module",
+	"exports": {
+		".": "./src/index.ts",
+		"./sqlite": "./src/sqlite.ts"
+	},
+	"scripts": {
+		"typecheck": "tsc -p ."
+	},
+	"dependencies": {
+		"@fragment/protocol": "workspace:*",
+		"discord.js": "catalog:",
+		"reflect-metadata": "catalog:",
+		"typeorm": "catalog:"
+	}
+}

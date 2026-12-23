@@ -1,0 +1,10 @@
+# Only what the bot image uses. The lockfile needs the package.json of every workspace.
+*
+!package.json
+!bun.lock
+!apps/*/package.json
+!packages/*/package.json
+!plugins/*/package.json
+!apps/bot/src
+!packages/plugin-sdk/src
+!packages/protocol/src

@@ -6,6 +6,10 @@
 	"workspaces": {
 		"packages": ["apps/*", "packages/*", "plugins/*"],
 		"catalog": {
+			"discord.js": "14.28.1",
+			"reflect-metadata": "0.2.2",
+			"typeorm": "0.3.28",
+			"typescript": "~6.0.0",
 			"zod": "4.6.7"
 		}
 	},
@@ -13,14 +17,15 @@
 		"generate": "bun --filter '*' generate",
 		"lint": "eslint .",
 		"typecheck": "bun --filter '*' typecheck",
-		"test": "bun test"
+		"test": "bun test",
+		"gate": "bun apps/bot/test/gate.ts"
 	},
 	"devDependencies": {
 		"@eslint/js": "10.0.1",
 		"@stylistic/eslint-plugin": "^5.0.0",
 		"@types/bun": "1.5.0",
 		"eslint": "10.17.0",
-		"typescript": "~6.0.0",
+		"typescript": "catalog:",
 		"typescript-eslint": "8.77.0"
 	}
 }

@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import { event, failure, id, method, pluginKey, sha256, success, text } from './common'
+import { manifest } from './manifest'
 
 export * from './common'
 
@@ -38,6 +39,10 @@ export const methods = {
 		botId: id,
 		deleteData: z.boolean(),
 	}).meta({ id: 'RemoveParams' }), z.null()),
+	'plugin.inspect': method('Inspect', 'plugin.inspect', z.strictObject({
+		url: text,
+		sha256,
+	}).meta({ id: 'InspectParams' }), manifest),
 }
 
 const status = event('instance.status', z.strictObject({
@@ -66,7 +71,14 @@ const ready = event('instance.ready', z.strictObject({
 }).meta({ id: 'InstanceReady' })).meta({ id: 'ReadyEvent' })
 
 export const daemonToApi = z.union([methods.hello.request, status, stats, log, success, failure]).meta({ id: 'DaemonToApi' })
-export const apiToDaemon = z.union([methods['instance.apply'].request, methods['instance.remove'].request, ready, success, failure]).meta({ id: 'ApiToDaemon' })
+export const apiToDaemon = z.union([
+	methods['instance.apply'].request,
+	methods['instance.remove'].request,
+	methods['plugin.inspect'].request,
+	ready,
+	success,
+	failure,
+]).meta({ id: 'ApiToDaemon' })
 
 export type InstanceSpec = z.infer<typeof instanceSpec>
 export type HelloResult = z.infer<typeof helloResult>

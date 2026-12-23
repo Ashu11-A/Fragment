@@ -1,0 +1,16 @@
+{
+	"name": "@fragment/cli",
+	"private": true,
+	"type": "module",
+	"bin": {
+		"fragment": "./src/index.ts"
+	},
+	"scripts": {
+		"typecheck": "tsc -p ."
+	},
+	"dependencies": {
+		"@fragment/plugin-sdk": "workspace:*",
+		"typeorm": "catalog:",
+		"typescript": "catalog:"
+	}
+}

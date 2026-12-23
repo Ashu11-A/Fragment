@@ -20,7 +20,7 @@ apps/bot/
   src/config.ts     FRAGMENT_API_URL, FRAGMENT_CREDENTIAL, FRAGMENT_DATA_DIR
   src/link.ts       WebSocket com a API: hello, reconexão, settings.changed
   src/host/         plugins: loader.ts, scope.ts, router.ts, publisher.ts, scheduler.ts
-  src/database/     driver.ts (bun:sqlite), source.ts, migrator.ts
+  src/database/     source.ts, migrator.ts; o adaptador de bun:sqlite fica em @fragment/plugin-sdk/sqlite
 ```
 
 **Início:** ler configuração → conectar à API e receber token e variáveis → conferir versões dos plugins → migrations → `setup` de cada plugin → conectar ao Discord → publicar comandos → enviar `ready`. No `SIGTERM`: descarregar plugins, fechar o banco e sair.

@@ -4,5 +4,6 @@
 	{ "type": "event", "name": "instance.status", "data": { "botId": 7, "generation": 3, "state": "running", "reason": null } },
 	{ "type": "event", "name": "instance.stats", "data": { "botId": 7, "cpuPercent": 12.5, "memoryMb": 180.25 } },
 	{ "type": "event", "name": "instance.log", "data": { "botId": 7, "lines": [{ "at": "2026-12-23T12:00:00Z", "stream": "stderr", "text": "" }] } },
-	{ "type": "response", "id": "1", "result": null }
+	{ "type": "response", "id": "1", "result": null },
+	{ "type": "response", "id": "3", "result": { "key": "ticket", "version": "2.0.0", "sdk": "^2.0.0", "dependencies": { "base": "^1.0.0" }, "envs": [{ "name": "API_KEY", "description": "Chave da API", "type": "secret", "required": true, "default": null }], "intents": ["Guilds"], "commands": ["ticket"], "events": ["messageDelete"], "crons": [], "components": [{ "type": "button", "id": "/ticket/Open" }], "tables": ["ticket_guilds"] } }
 ]

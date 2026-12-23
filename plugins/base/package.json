@@ -1,0 +1,20 @@
+{
+	"name": "plugin-base",
+	"version": "1.0.0",
+	"private": true,
+	"type": "module",
+	"module": "src/plugin.ts",
+	"scripts": {
+		"build": "fragment build",
+		"dev": "fragment dev",
+		"typecheck": "tsc -p ."
+	},
+	"dependencies": {
+		"@fragment/plugin-sdk": "workspace:*",
+		"discord.js": "catalog:",
+		"typeorm": "catalog:"
+	},
+	"devDependencies": {
+		"@fragment/cli": "workspace:*"
+	}
+}

@@ -3,7 +3,9 @@
 	"private": true,
 	"type": "module",
 	"exports": {
-		"./daemon": "./src/daemon.ts"
+		"./bot": "./src/bot.ts",
+		"./daemon": "./src/daemon.ts",
+		"./manifest": "./src/manifest.ts"
 	},
 	"scripts": {
 		"generate": "bun scripts/generate.ts",
