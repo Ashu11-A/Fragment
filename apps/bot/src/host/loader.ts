@@ -1,27 +1,32 @@
 import { join } from 'node:path'
 import { createContext, PluginDefinition, prefixTables, SDK_VERSION, type EntityClass } from '@fragment/plugin-sdk'
-import type { Ready } from '@fragment/protocol/bot'
+import type { Ready, Settings } from '@fragment/protocol/bot'
 import { Events, IntentsBitField, type Client, type Guild } from 'discord.js'
 import { BaseEntity, type DataSource } from 'typeorm'
 import { readVariables } from '../config'
 import { Migrator } from '../database/migrator'
 import { openSource } from '../database/source'
+import type { Link } from '../link'
 import type { Config } from '../types/config'
-import type { PluginFailure } from '../types/plugin'
+import type { LiveHost, PluginFailure } from '../types/plugin'
 import { Publisher } from './publisher'
 import { Router } from './router'
-import { createLogger, Scope } from './scope'
+import { createLogger, describe, Scope } from './scope'
 
 /** Loads and unloads the plugins. The error of one is listed in `report` and does not stop the others. */
 export class Loader {
 	/** Loaded plugins by key, dependencies first. */
 	private readonly scopes = new Map<string, Scope>()
+	/** What each plugin reads in `ctx.env` and `ctx.t`. `apply` changes it. */
+	private readonly hosts = new Map<PluginDefinition, LiveHost>()
+	/** Received from the API. Absent in local mode. */
+	private settings?: Settings
 	private failures: PluginFailure[] = []
 	private readonly migrator: Migrator
 	private source?: DataSource
 	private entities: EntityClass[] = []
 
-	constructor(private readonly client: Client, private readonly config: Config) {
+	constructor(private readonly client: Client, private readonly config: Config, private readonly link?: Link) {
 		this.migrator = new Migrator(config.dataFolder)
 		const router = new Router(this.scopes)
 		// Before the bot is ready, `start` covers the servers it is already in.
@@ -43,6 +48,19 @@ export class Loader {
 	/** `Guilds` is always present: `onGuild` and the components that answer only in cached servers depend on it. */
 	get intents() {
 		return new IntentsBitField(['Guilds', ...this.scopes.values().flatMap(({ intents }) => intents)])
+	}
+
+	/** The loaded plugins read the new values without a restart. */
+	apply(settings: Settings) {
+		this.settings = settings
+		for (const [{ key, envs }, host] of this.hosts) {
+			host.language = settings.language
+			try {
+				Object.assign(host.env, readVariables(key, envs, settings.variables))
+			} catch (error) {
+				host.logger.error('As variáveis novas não foram aplicadas:', error)
+			}
+		}
 	}
 
 	/** Runs before the connection to Discord. All migrations come before the first `setup`, while no plugin uses the database. */
@@ -84,6 +102,7 @@ export class Loader {
 	async reload() {
 		await this.stop()
 		this.scopes.clear()
+		this.hosts.clear()
 		this.failures = []
 		this.source = undefined
 		this.entities = []
@@ -109,21 +128,24 @@ export class Loader {
 
 	private async setup(plugin: PluginDefinition) {
 		checkDependencies(plugin, key => this.scopes.get(key)?.plugin)
-		const logger = createLogger(plugin.key)
-		const { ctx, registration } = createContext(plugin, {
+		const logger = createLogger(plugin.key, this.link)
+		const host = {
 			client: this.client,
-			env: readVariables(plugin.key, plugin.envs),
+			env: readVariables(plugin.key, plugin.envs, this.settings?.variables),
 			logger,
-			language: this.config.language,
-			use: key => this.scopes.get(key)!.registration.entities,
-		})
+			language: this.settings?.language ?? this.config.language,
+			use: (key: string) => this.scopes.get(key)!.registration.entities,
+		}
+		const { ctx, registration } = createContext(plugin, host)
 		const scope = new Scope(plugin, registration, this.client, logger)
+		this.hosts.set(plugin, host)
 		try {
 			await plugin.setup(ctx)
 			for (const other of this.scopes.values()) scope.checkNames(other)
 			await this.adoptEntities(scope)
 			scope.activate()
 		} catch (error) {
+			this.hosts.delete(plugin)
 			await scope.unload()
 			await this.dropEntities(scope)
 			throw error
@@ -151,6 +173,7 @@ export class Loader {
 			await this.remove(dependent.plugin.key)
 		}
 		this.scopes.delete(key)
+		this.hosts.delete(scope.plugin)
 		await scope.unload()
 		await this.dropEntities(scope)
 	}
@@ -190,7 +213,7 @@ export class Loader {
 
 	private recordFailure(plugin: string, error: unknown) {
 		createLogger(plugin).error('O plugin não foi carregado:', error)
-		this.failures.push({ plugin, reason: error instanceof Error && error.message ? error.message : String(error) })
+		this.failures.push({ plugin, reason: describe(error) })
 	}
 }
 

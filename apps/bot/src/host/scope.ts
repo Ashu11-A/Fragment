@@ -1,5 +1,6 @@
 import { UserError, type Logger, type PluginDefinition, type Registration } from '@fragment/plugin-sdk'
 import type { Client, ClientEvents, GatewayIntentsString, Guild } from 'discord.js'
+import type { Link } from '../link'
 import { Scheduler } from './scheduler'
 
 const messageEvents = ['messageCreate', 'messageUpdate', 'messageDelete', 'messageDeleteBulk'] as const
@@ -35,12 +36,26 @@ const intentEvents: Partial<Record<GatewayIntentsString, readonly (keyof ClientE
 	AutoModerationExecution: ['autoModerationActionExecution'],
 }
 
-export function createLogger(key: string): Logger {
+/** `link` also takes the messages to the activity of the bot. */
+export function createLogger(key: string, link?: Link): Logger {
 	return {
-		info: message => console.info(`[${key}] ${message}`),
-		warn: message => console.warn(`[${key}] ${message}`),
-		error: (message, ...error) => console.error(`[${key}] ${message}`, ...error),
+		info: message => {
+			console.info(`[${key}] ${message}`)
+			link?.record('info', key, message)
+		},
+		warn: message => {
+			console.warn(`[${key}] ${message}`)
+			link?.record('warn', key, message)
+		},
+		error: (message, ...error) => {
+			console.error(`[${key}] ${message}`, ...error)
+			link?.record('error', key, [message, ...error.map(describe)].join(' '))
+		},
 	}
+}
+
+export function describe(error: unknown) {
+	return error instanceof Error && error.message ? error.message : String(error)
 }
 
 /** Everything one plugin has active in the bot. */

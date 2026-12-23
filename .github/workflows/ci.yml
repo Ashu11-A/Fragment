@@ -21,6 +21,46 @@ jobs:
       - run: bun test
       - name: Schemas gerados estão em dia
         run: bun run generate && git diff --exit-code
+  api:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    services:
+      mariadb:
+        image: mariadb:11.8
+        env:
+          MARIADB_ROOT_PASSWORD: ci
+          MARIADB_DATABASE: fragment
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd "healthcheck.sh --connect --innodb_initialized"
+          --health-interval 2s
+          --health-retries 30
+    env:
+      HOST: 127.0.0.1
+      PORT: 3000
+      PUBLIC_URL: http://127.0.0.1:3000
+      DATABASE_URL: mysql://root:ci@127.0.0.1:3306/fragment
+      BOT_IMAGE: localhost/fragment-bot@sha256:0000000000000000000000000000000000000000000000000000000000000000
+      DISCORD_CLIENT_ID: ci-discord
+      GOOGLE_CLIENT_ID: ci-google
+      ADMIN_DISCORD_ID: '100000000000000001'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+      - run: bun install --frozen-lockfile
+      - name: Gera os segredos dos testes
+        run: |
+          {
+            echo "VAULT_KEYS=ci:$(openssl rand -base64 32)"
+            echo "CREDENTIAL_SECRET=$(openssl rand -hex 32)"
+            echo "SIGNING_KEY=$(openssl genpkey -algorithm ed25519 -outform DER | base64 -w0)"
+            echo "DISCORD_CLIENT_SECRET=$(openssl rand -hex 16)"
+            echo "GOOGLE_CLIENT_SECRET=$(openssl rand -hex 16)"
+          } >> "$GITHUB_ENV"
+      - name: Testes da API
+        run: bun run test
+        working-directory: apps/api
   bot:
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -44,3 +84,17 @@ jobs:
       - run: cargo fmt --check
       - run: cargo clippy --locked --all-targets -- -D warnings
       - run: cargo test --locked
+  cloud:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+      - run: bun install --frozen-lockfile
+      - run: rustup toolchain install
+        working-directory: apps/daemon
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          workspaces: apps/daemon
+      - name: Bot na nuvem de ponta a ponta
+        run: bun run gate:cloud

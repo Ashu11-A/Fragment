@@ -42,6 +42,7 @@ apps/daemon/src/
 | Variáveis | `FRAGMENT_API_URL`, `FRAGMENT_CREDENTIAL`, `FRAGMENT_DATA_DIR` |
 | Limites | memória e CPU do plano, 256 processos, sistema de arquivos só leitura fora de `/data` |
 | Segurança | sem root, sem capabilities, uma rede por bot |
+| Rede | sub-rede `/28` em `198.18.0.0/15`; as faixas padrão do Docker acabam em cerca de 31 redes |
 | Reinício | `on-failure`, até 5 tentativas; depois, estado `failed` no painel |
 
 **Estado local:** `/var/lib/fragment/daemon.db` guarda a última `InstanceSpec` de cada bot. Assim, os bots voltam após uma queda de energia, desde que a API responda. Reiniciar o daemon **não** reinicia bots saudáveis.

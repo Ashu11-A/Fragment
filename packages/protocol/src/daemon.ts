@@ -4,6 +4,11 @@ import { manifest } from './manifest'
 
 export * from './common'
 
+/**
+ * Plugin signature: Ed25519 over the UTF-8 bytes of `<key>\n<version>\n<sha256>`, without a final line break.
+ * `sha256` is the lowercase hexadecimal text, as in the message.
+ * `signature` (64 bytes) and each of `publicKeys` (raw 32-byte key, without DER or PEM) are in base64.
+ */
 export const instanceSpec = z.strictObject({
 	botId: id,
 	generation: id,

@@ -1,0 +1,15 @@
+import { createRouter } from '../../src/trpc'
+import { activity } from './activity'
+import { output } from './console'
+import { create } from './create'
+import { remove } from './delete'
+import { get } from './get'
+import { list } from './list'
+import { restart } from './restart'
+import { setLanguage } from './setLanguage'
+import { setVariable } from './setVariable'
+import { start } from './start'
+import { stop } from './stop'
+import { watch } from './watch'
+
+export const bots = createRouter({ activity, console: output, create, delete: remove, get, list, restart, setLanguage, setVariable, start, stop, watch })

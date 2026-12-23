@@ -1,0 +1,20 @@
+import { TRPCError } from '@trpc/server'
+import type { EntityManager } from 'typeorm'
+import { Bot } from '../database/entity/Bot'
+import { Plan } from '../database/entity/Plan'
+import { User } from '../database/entity/User'
+
+/** The only answer to what the plan of an account allows. */
+class Entitlements {
+	/** Refuses one more bot above the limit. The account stays locked until the transaction ends, so simultaneous requests are counted one by one. */
+	async claimBot(manager: EntityManager, ownerId: number) {
+		const { planId } = await manager.findOneOrFail(User, { where: { id: ownerId }, lock: { mode: 'pessimistic_write' } })
+		const plan = await manager.findOneByOrFail(Plan, { id: planId })
+		if (plan.maxBots !== null && await manager.countBy(Bot, { userId: ownerId }) >= plan.maxBots) {
+			throw new TRPCError({ code: 'FORBIDDEN', message: `O plano ${plan.name} permite até ${plan.maxBots} bot(s). Exclua um ou mude de plano.` })
+		}
+		return plan
+	}
+}
+
+export const entitlements = new Entitlements()

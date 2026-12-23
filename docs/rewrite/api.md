@@ -27,6 +27,7 @@ Segue suas preferências de API: rotas fora de `src/`, uma por arquivo, `src/con
 ```
 apps/api/
   routes/<domínio>/<ação>.ts     auth, bots, plugins, submissions, nodes, billing, admin
+  index.ts                       início e encerramento
   src/config.ts                  Zod; recusa segredos de exemplo
   src/schemas/                   entradas e saídas
   src/services/                  regras de negócio

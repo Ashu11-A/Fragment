@@ -1,0 +1,226 @@
+import { EventEmitter } from 'node:events'
+import type { Ready, Settings } from '@fragment/protocol/bot'
+import { pluginKey, type InstanceSpec } from '@fragment/protocol/daemon'
+import { TRPCError } from '@trpc/server'
+import { In, IsNull, Not, type EntityManager, type FindOptionsWhere } from 'typeorm'
+import { config } from '../config'
+import { Activity } from '../database/entity/Activity'
+import { Bot } from '../database/entity/Bot'
+import { Node } from '../database/entity/Node'
+import { Setting } from '../database/entity/Setting'
+import type { ActivityRecord, BotLink, FleetEvents, InstanceLog, InstanceStats, InstanceStatus, NodeLink } from '../types/gateway'
+import { vault } from './vault'
+
+/** Nodes and bots connected now, and the only way to a daemon. */
+class Fleet {
+	readonly events = new EventEmitter<FleetEvents>()
+	private readonly nodes = new Map<number, NodeLink>()
+	private readonly bots = new Map<number, BotLink>()
+	/** Last status of each bot. The row does not say which generation its status is from. */
+	private readonly statuses = new Map<number, InstanceStatus>()
+	/** Failures already recorded of each bot, which repeats its `ready` in each reconnection. */
+	private readonly failures = new Map<number, string>()
+	private queue = Promise.resolve()
+
+	isNodeOnline(nodeId: number) {
+		return this.nodes.has(nodeId)
+	}
+
+	isBotOnline(botId: number) {
+		return Boolean(this.bots.get(botId)?.report)
+	}
+
+	/** Last status since the API started. Before the first one, the row of the bot has it. */
+	statusOf(botId: number) {
+		return this.statuses.get(botId)
+	}
+
+	/** Connected node out of maintenance with the most free memory: what it has minus the plans of its bots. */
+	async chooseNode(manager: EntityManager, memoryMb: number) {
+		// Locked until the new bot is saved: two creations could take the same free memory.
+		const nodes = await manager.find(Node, {
+			where: { id: In([...this.nodes.keys()]), maintenance: false },
+			lock: { mode: 'pessimistic_write' },
+		})
+		const plans = await manager.createQueryBuilder(Bot, 'bot')
+			// A hidden bot takes memory until its node removes it.
+			.withDeleted()
+			.innerJoin('bot.user', 'user')
+			.innerJoin('user.plan', 'plan')
+			.select('bot.nodeId', 'nodeId')
+			.addSelect('SUM(plan.memoryMb)', 'memoryMb')
+			.groupBy('bot.nodeId')
+			.getRawMany<{ nodeId: number, memoryMb: string }>()
+		const used = new Map(plans.map(item => [item.nodeId, Number(item.memoryMb)]))
+		const [best] = nodes
+			.map(({ id, memoryMb: total }) => ({ id, free: total! - (used.get(id) ?? 0) }))
+			.sort((a, b) => b.free - a.free)
+		if (best && best.free >= memoryMb) return best.id
+		throw new TRPCError({ code: 'PRECONDITION_FAILED', message: 'Nenhum node tem espaço para este bot agora. Tente de novo mais tarde.' })
+	}
+
+	/** What a node has to run, for its `hello`. */
+	async instances(nodeId: number) {
+		const bots = await Bot.find({ where: { nodeId }, relations: { user: { plan: true } } })
+		return bots.map(bot => this.spec(bot))
+	}
+
+	/** Saves a change that reaches the daemon and sends the new generation of each bot. */
+	async change(where: FindOptionsWhere<Bot>, values: { enabled?: boolean } = {}) {
+		await Bot.update(where, { ...values, generation: () => 'generation + 1' })
+		for (const { id } of await Bot.findBy(where)) await this.apply(id)
+	}
+
+	/** Sends the saved state of a bot to its node. An offline node receives it in its next `hello`. */
+	apply(botId: number) {
+		return this.inOrder(async () => {
+			const bot = await Bot.findOne({ where: { id: botId }, relations: { user: { plan: true } } })
+			// Deleted while this waited for its turn.
+			if (!bot) return
+			const { nodeId, generation } = bot
+			this.nodes.get(nodeId)?.request({ method: 'instance.apply', params: this.spec(bot) }, async error => {
+				if (error) await this.receiveStatus(nodeId, { botId, generation, state: 'failed', reason: error.message })
+			})
+		})
+	}
+
+	/** Hides a bot and asks its node to remove it. An offline node receives the request in its next `hello`. */
+	async remove(bot: Bot) {
+		await bot.softRemove()
+		await this.inOrder(async () => this.requestRemoval(bot.id, bot.nodeId))
+	}
+
+	/** Asks for the removal of the hidden bots of a node, with their data. The row goes away when the node confirms. */
+	async removeHidden(nodeId: number) {
+		const bots = await Bot.find({ where: { nodeId, deletedAt: Not(IsNull()) }, withDeleted: true })
+		for (const { id } of bots) this.requestRemoval(id, nodeId)
+	}
+
+	/** Language and variables of a bot, with the secret ones readable. */
+	async settings(botId: number): Promise<Settings> {
+		const { language } = await Bot.findOneByOrFail({ id: botId })
+		const variables: Settings['variables'] = {}
+		for (const { plugin, name, value, secret } of await Setting.findBy({ botId })) {
+			variables[plugin] = { ...variables[plugin], [name]: secret ? vault.decrypt(value) : value }
+		}
+		return { language, variables }
+	}
+
+	/** Sends the saved language and variables to a connected bot, which uses them without a restart. */
+	sendSettings(botId: number) {
+		return this.inOrder(async () => {
+			const link = this.bots.get(botId)
+			if (link) link.send({ type: 'event', name: 'settings.changed', data: await this.settings(botId) })
+		})
+	}
+
+	connectNode(nodeId: number, link: NodeLink) {
+		// A node that comes back can still have its previous connection open here.
+		this.nodes.get(nodeId)?.terminate()
+		this.nodes.set(nodeId, link)
+	}
+
+	disconnectNode(nodeId: number, link: NodeLink) {
+		if (this.nodes.get(nodeId) === link) this.nodes.delete(nodeId)
+	}
+
+	/** Ends the connection of a deleted node. */
+	expelNode(nodeId: number) {
+		this.nodes.get(nodeId)?.terminate()
+	}
+
+	connectBot(botId: number, link: BotLink) {
+		this.bots.get(botId)?.terminate()
+		this.bots.set(botId, link)
+	}
+
+	disconnectBot(botId: number, link: BotLink) {
+		if (this.bots.get(botId) !== link) return
+		this.bots.delete(botId)
+		this.events.emit('online', botId, false)
+	}
+
+	/** A status of a bot of another node, or of a generation already replaced, changes nothing. */
+	async receiveStatus(nodeId: number, status: InstanceStatus) {
+		const { botId, generation, state, reason } = status
+		const { affected } = await Bot.update({ id: botId, nodeId, generation, deletedAt: IsNull() }, { status: state, statusReason: reason })
+		if (!affected) return
+		this.statuses.set(botId, status)
+		this.events.emit('status', status)
+		await this.confirm(botId)
+	}
+
+	async receiveStats(nodeId: number, stats: InstanceStats) {
+		if (await Bot.existsBy({ id: stats.botId, nodeId })) this.events.emit('stats', stats)
+	}
+
+	async receiveLog(nodeId: number, log: InstanceLog) {
+		if (await Bot.existsBy({ id: log.botId, nodeId })) this.events.emit('log', log)
+	}
+
+	async receiveReady(botId: number, { failures }: Ready['data']) {
+		this.events.emit('online', botId, true)
+		if (failures.length) await this.recordFailures(botId, failures)
+		else await this.confirm(botId)
+	}
+
+	async record(botId: number, { at, ...content }: ActivityRecord) {
+		this.events.emit('activity', await Activity.save({ ...content, botId, at: new Date(at) }))
+	}
+
+	/** One read and send at a time, so that an older state never arrives after a newer one. */
+	private inOrder(task: () => Promise<void>) {
+		const result = this.queue.then(task)
+		this.queue = result.catch(() => {})
+		return result
+	}
+
+	private requestRemoval(id: number, nodeId: number) {
+		this.nodes.get(nodeId)?.request({ method: 'instance.remove', params: { botId: id, deleteData: true } }, async error => {
+			if (error) return
+			await Bot.delete({ id, nodeId })
+			this.statuses.delete(id)
+			this.failures.delete(id)
+			this.events.emit('removed', id)
+		})
+	}
+
+	/** Tells the node that the current generation works, which ends its wait to go back to the previous one. */
+	private async confirm(botId: number) {
+		const bot = await Bot.findOneBy({ id: botId })
+		const status = this.statuses.get(botId)
+		const report = this.bots.get(botId)?.report
+		// The node stops the old container before it reports `starting`. Until then, the connected bot is the previous generation.
+		const isStarted = status?.generation === bot?.generation && (status?.state === 'starting' || status?.state === 'running')
+		if (!bot || !isStarted || !report || report.failures.length) return
+		this.nodes.get(bot.nodeId)?.send({ type: 'event', name: 'instance.ready', data: { botId, generation: bot.generation } })
+	}
+
+	private async recordFailures(botId: number, failures: Ready['data']['failures']) {
+		const { generation } = await Bot.findOneByOrFail({ id: botId })
+		const summary = JSON.stringify([generation, failures])
+		if (this.failures.get(botId) === summary) return
+		this.failures.set(botId, summary)
+		const at = new Date().toISOString()
+		for (const { plugin, reason } of failures) {
+			// Without a valid manifest, `plugin` is the name of the file.
+			const key = pluginKey.safeParse(plugin).data ?? null
+			await this.record(botId, { at, level: 'error', plugin: key, message: key ? reason : `${plugin}: ${reason}` })
+		}
+	}
+
+	private spec({ id, generation, enabled, credentialVersion, user: { plan } }: Bot): InstanceSpec {
+		return {
+			botId: id,
+			generation,
+			state: enabled ? 'running' : 'stopped',
+			image: config.botImage,
+			memoryMb: plan.memoryMb,
+			cpu: plan.cpu,
+			credential: vault.credential(id, credentialVersion),
+			plugins: [],
+		}
+	}
+}
+
+export const fleet = new Fleet()

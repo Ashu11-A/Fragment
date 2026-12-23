@@ -1,0 +1,13 @@
+import { Setting } from '../../src/database/entity/Setting'
+import { botOutput } from '../../src/schemas/bot'
+import { fleet } from '../../src/services/fleet'
+import { botProcedure } from '../../src/trpc'
+
+export const get = botProcedure.output(botOutput).query(async ({ ctx: { bot } }) => {
+	const settings = await Setting.find({ where: { botId: bot.id }, order: { plugin: 'ASC', name: 'ASC' } })
+	return {
+		...bot,
+		online: fleet.isBotOnline(bot.id),
+		variables: settings.map(setting => ({ ...setting, value: setting.secret ? null : setting.value })),
+	}
+})

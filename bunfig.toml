@@ -1,0 +1,3 @@
+# The API tests need MariaDB and the decorator flags of apps/api/tsconfig.json, so they run only from inside apps/api.
+[test]
+pathIgnorePatterns = ["apps/api/**"]

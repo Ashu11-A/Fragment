@@ -18,7 +18,8 @@
 		"lint": "eslint .",
 		"typecheck": "bun --filter '*' typecheck",
 		"test": "bun test",
-		"gate": "bun apps/bot/test/gate.ts"
+		"gate": "bun apps/bot/test/gate.ts",
+		"gate:cloud": "bun apps/bot/test/cloud.ts"
 	},
 	"devDependencies": {
 		"@eslint/js": "10.0.1",

@@ -3,6 +3,7 @@ import { ready } from '@fragment/protocol/bot'
 import { Client, Events, Partials } from 'discord.js'
 import { readConfig } from './config'
 import { Loader } from './host/loader'
+import { Link } from './link'
 import type { Config } from './types/config'
 
 async function start(config: Config) {
@@ -16,7 +17,8 @@ async function start(config: Config) {
 		failIfNotExists: false,
 		rest: config.discordApi ? { api: config.discordApi } : {},
 	})
-	const loader = new Loader(client, config)
+	const link = config.api && new Link(config.api)
+	const loader = new Loader(client, config, link)
 	const stop = async () => {
 		await loader.stop()
 		await client.destroy()
@@ -25,16 +27,23 @@ async function start(config: Config) {
 	process.once('SIGTERM', () => void stop().catch(fail))
 	process.once('SIGINT', () => void stop().catch(fail))
 
+	link?.follow(settings => loader.apply(settings)).catch(fail)
+	const token = link ? await link.token : config.token
 	await loader.load()
 	client.options.intents = loader.intents
 	client.on(Events.Error, error => console.error('[bot] Erro na conexão com o Discord:', error))
 
 	const connected = once(client, Events.ClientReady)
-	await client.login(config.token)
+	await client.login(token)
 	await connected
 	await loader.start()
 
-	console.log(JSON.stringify(ready.parse({ type: 'event', name: 'ready', data: loader.report })))
+	if (link) {
+		link.ready(loader.report)
+		link.record('info', null, 'O bot se conectou ao Discord.')
+	} else {
+		console.log(JSON.stringify(ready.parse({ type: 'event', name: 'ready', data: loader.report })))
+	}
 	if (config.dev) {
 		await followBuilds(loader)
 		await stop()

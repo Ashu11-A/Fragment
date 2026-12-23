@@ -1,0 +1,26 @@
+{
+	"name": "@fragment/api",
+	"version": "2.0.0",
+	"private": true,
+	"type": "module",
+	"exports": "./routes/index.ts",
+	"scripts": {
+		"start": "bun index.ts",
+		"typecheck": "tsc -p .",
+		"test": "bun test"
+	},
+	"dependencies": {
+		"@fastify/cookie": "11.1.6",
+		"@fastify/websocket": "11.3.8",
+		"@fragment/protocol": "workspace:*",
+		"@trpc/server": "11.37.2",
+		"fastify": "5.12.10",
+		"mysql2": "3.27.0",
+		"reflect-metadata": "catalog:",
+		"typeorm": "catalog:",
+		"zod": "catalog:"
+	},
+	"devDependencies": {
+		"@types/ws": "8.18.1"
+	}
+}
