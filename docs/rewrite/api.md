@@ -42,7 +42,7 @@ apps/api/
 | `Fleet` | escolher o node, montar a `InstanceSpec`, enviar ao daemon, guardar status |
 | `Registry` | arquivos por `sha256`, envio, inspeção, aprovação, assinatura |
 | `Entitlements` | **única** resposta para "esta conta pode?": limites do plano e plugins comprados |
-| `Billing` | checkout, avisos de pagamento e repasses. O código do Stripe fica em um só arquivo |
+| `Billing` | checkout, avisos de pagamento e repasses. O código de cada serviço de pagamento fica em um só arquivo |
 | `Vault` | cifra tokens do Discord e variáveis secretas |
 
 ### Regras que evitam a volta dos problemas
@@ -96,7 +96,7 @@ Excluir uma conta para os bots e apaga os dados pessoais, mas mantém as vendas,
 
 ### Regras de negócio preservadas
 
-- Planos de hoje: Free (1 bot, 3 plugins, 512 MB, 1 CPU), Pro (5 bots, 2 GB, 2 CPU) e Enterprise (sem limite, 8 GB, 4 CPU), de `server/routes/plans/list.ts:5`. Os preços passam para reais e **aguardam seus valores**. Hoje a CPU não chega ao container; na reescrita, chega.
+- Planos de hoje: Free (1 bot, 3 plugins, 512 MB, 1 CPU), Pro (5 bots, 2 GB, 2 CPU) e Enterprise (sem limite, 8 GB por bot, 4 CPU), de `server/routes/plans/list.ts:5`. Na reescrita: Pro R$ 29,90 e Enterprise R$ 89,90 por mês, e o Enterprise passa a ter **teto de 20 bots e 16 GB somados nos bots ligados**. Nele, o cliente escolhe a memória de cada bot, de 512 MB (padrão) a 8 GB. Hoje a CPU não chega ao container; na reescrita, chega.
 - `maxPlugins` conta só plugins gratuitos, por bot (`server/src/services/Billing.ts:77`).
 - Taxa de 15%, calculada em centavos, e o criador não compra o próprio plugin (`server/routes/plugins/createCheckout.ts:27`).
 - Um envio pendente por plugin e criador (`server/routes/plugins/createPublishRequest.ts:42`).
@@ -115,13 +115,14 @@ O que a assinatura cobre: troca do arquivo no armazenamento, no cache ou no cami
 ### Cobrança
 
 - Toda cobrança é em reais (`BRL`). A moeda é fixa no servidor, nunca enviada pelo navegador.
-- Plano: checkout de assinatura do Stripe. Plugin: pagamento único.
+- O comprador escolhe Stripe ou Mercado Pago. Plano: assinatura. Plugin: pagamento único. Uma conta tem no máximo uma assinatura ativa, somando os dois serviços.
+- Um plugin só aparece com Mercado Pago se o criador conectou a conta dele.
 - Avisos: conferir a assinatura, gravar o ID do evento e aplicar, tudo na mesma transação. Checar `payment_status`, pagamento atrasado, falha, reembolso e contestação. Hoje `checkout.session.completed` basta (`server/routes/fastify/stripeWebhook.ts:30`).
 - Vencimento: um job de hora em hora para os bots excedentes por `Fleet.apply`. Hoje só o banco muda (`server/src/services/Billing.ts:128`).
 
-**Repasse manual (etapa 5).** Cada venda guarda valor, taxa de 15% e parte do criador. O administrador vê o saldo de cada criador, paga por fora e registra o repasse. Registrar marca as vendas incluídas na mesma transação, e uma venda só entra em um repasse. Um reembolso posterior vira desconto no repasse seguinte. A tarifa do Stripe sai da parte da plataforma.
+**Repasse manual (vendas pelo Stripe).** Cada venda guarda valor, taxa de 15% e parte do criador. O administrador vê o saldo de cada criador, paga por fora e registra o repasse. Registrar marca as vendas incluídas na mesma transação, e uma venda só entra em um repasse. Um reembolso posterior vira desconto no repasse seguinte. A tarifa do Stripe sai da parte da plataforma.
 
-**Repasse automático com o Mercado Pago (etapa 7).** Conferido na documentação oficial em 2026-12-23:
+**Repasse automático (vendas pelo Mercado Pago).** Conferido na documentação oficial em 2026-12-23:
 
 | Tema | O que a documentação diz | Efeito no plano |
 |---|---|---|
@@ -132,7 +133,7 @@ O que a assinatura cobre: troca do arquivo no armazenamento, no cache ou no cami
 | [Assinaturas](https://www.mercadopago.com.br/developers/pt/docs/subscriptions/how-tos/payment-methods-by-country) | cartão de crédito ou saldo na conta; o Pix Automático não é oferecido | planos mensais sem Pix automático |
 | [Avisos](https://www.mercadopago.com.br/developers/pt/docs/your-integrations/notifications/webhooks) | assinados em `x-signature` e sem o status do pagamento | consultar a API do Mercado Pago antes de liberar |
 
-Não encontrado na documentação lida: Pix em pagamentos divididos, prazo em que o criador recebe e divisão das contestações. Precisam ser confirmados antes da etapa 7.
+Não encontrado na documentação lida: Pix em pagamentos divididos, prazo em que o criador recebe e divisão das contestações. Precisam ser confirmados na etapa 5, antes do código.
 
 Quem não conectar a conta continua no repasse manual. As vendas antigas não são refeitas.
 
@@ -150,7 +151,7 @@ O painel usa assinaturas do tRPC (SSE), com o mesmo cookie e as mesmas regras de
 | 4 | 3 | `Registry`: envio, inspeção, aprovação, assinatura | reenviar uma versão aprovada é recusado |
 | 5 | 3 | Instalar, atualizar e remover plugins | o bot mostra a versão exata instalada |
 | 6 | 5 | `Entitlements`, `Billing` e repasse manual | fluxos do Stripe em modo de teste, com avisos repetidos; uma venda repassada não aparece no saldo |
-| 7 | 7 | Mercado Pago: conexão do criador, checkout, avisos e reembolso | venda de teste com a taxa retida e a parte do criador na conta dele |
+| 7 | 5 | Mercado Pago: conexão do criador, checkout, avisos e reembolso | venda de teste com a taxa retida e a parte do criador na conta dele |
 
 **Testes**
 - *Ponto crítico 1:* falha se um usuário conseguir ler ou alterar o bot de outro por qualquer rota de bot. Nada mais avisaria, porque o dono continua vendo tudo certo.

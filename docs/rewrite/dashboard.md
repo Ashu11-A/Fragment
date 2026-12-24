@@ -35,7 +35,7 @@ apps/dashboard/src/
 | Entrada | login com Discord ou Google, aceite da licença | 2 |
 | Bots | lista; criação; visão geral com CPU, memória e atividade; configuração; console; plugins | 2 e 3 |
 | Loja | busca, detalhe com permissões e variáveis pedidas, instalar, comprar, meus plugins | 3 e 5 |
-| Publicação | meus plugins, enviar versão, situação da análise, vendas e valor a receber; conectar o Mercado Pago | 3, 5 e 7 |
+| Publicação | meus plugins, enviar versão, situação da análise, vendas e valor a receber; conectar o Mercado Pago | 3 e 5 |
 | Conta | logins vinculados, plano, faturas, sessões, chaves da CLI | 2 e 5 |
 | Administração | nodes, versões do bot, fila de aprovação, usuários, repasses | 2, 3 e 5 |
 

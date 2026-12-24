@@ -76,15 +76,18 @@ navegador ──tRPC (HTTP + SSE)──▶ api ◀──WebSocket── daemon �
 | Daemon | Rust, com tipos gerados |
 | Login | Discord e Google, com vínculo dos dois na mesma conta. Sem senha |
 | Cobrança | Já na primeira versão, sempre em reais |
-| Repasse aos criadores | Manual no início; automático quando o Mercado Pago for integrado |
+| Repasse aos criadores | Automático nas vendas pelo Mercado Pago; manual nas vendas pelo Stripe |
+| Meios de pagamento | Stripe e Mercado Pago ao mesmo tempo, à escolha do comprador |
+| Preços mensais | Pro R$ 29,90 e Enterprise R$ 89,90 (escolha delegada pelo usuário) |
+| Teto do Enterprise | 20 bots e 16 GB de memória somados nos bots ligados da conta |
 | Loja | Terceiros publicam, com aprovação e assinatura |
 | Self-hosted | Não. O bot é uma imagem de container |
 | Constatic | Substituída por um roteador próprio |
 
 ## Perguntas abertas
 
-1. **Preços em reais** do Pro e do Enterprise. Hoje são US$ 9,99 e US$ 29,99. Sem padrão: os valores são seus, e são necessários até a etapa 5.
-2. **Usar o Mercado Pago desde a primeira versão, sem o Stripe?** *Padrão: Stripe na etapa 5 e Mercado Pago na etapa 7*. **Recomendo ir direto ao Mercado Pago**, com repasse manual na etapa 5 e automático na 7: é uma integração em vez de duas, e nenhum assinante precisa cadastrar o cartão de novo na troca. O código atual do Stripe será reescrito de qualquer forma.
+1. ~~Preços em reais~~: respondida em 2026-12-23, na tabela acima.
+2. ~~Mercado Pago desde a primeira versão~~: respondida em 2026-12-23. Os dois serviços entram na etapa 5.
 
 ## Padrões que adotei
 
@@ -109,11 +112,10 @@ Cada etapa só termina com a prova da última coluna. As telas entram junto com 
 | 2. Bot na nuvem | `apps/daemon`, API com login por Discord e Google, nodes e bots, telas correspondentes | 1 | Entrar pelos dois serviços na mesma conta; criar um bot no painel, vê-lo online, reiniciar o node e o bot voltar sozinho |
 | 3. Distribuição | Envio, inspeção, aprovação, assinatura, instalação, atualização e telas da loja | 2 | Publicar `base`, aprovar, instalar pelo painel e atualizar de versão |
 | 4. Tickets | `plugins/tickets` | 1 (código), 3 (instalação) | **Teste de aceitação principal**, abaixo |
-| 5. Cobrança | Planos e plugins pagos em reais pelo Stripe, repasse manual, com telas | 3 | Assinar, cancelar, comprar e registrar um repasse no modo de teste |
+| 5. Cobrança | Planos e plugins pagos em reais por Stripe e Mercado Pago, repasse automático ou manual conforme o serviço, teto do Enterprise, com telas | 3 | Nos dois serviços: assinar, cancelar e comprar no modo de teste. Uma venda pelo Mercado Pago se divide sozinha, e uma pelo Stripe entra no repasse manual |
 | 6. Lançamento | Release automático, instalação do daemon, README e CLAUDE.md novos | 4, 5 | Uma tag gera imagem e daemon, e um node novo sobe só com a documentação |
-| 7. Mercado Pago | Pagamento pelo Mercado Pago, com repasse automático | 6 | Uma venda de teste divide o valor entre criador e plataforma sem ação manual |
 
-As etapas 4 e 5 podem andar em paralelo. A etapa 7 vem depois do lançamento.
+As etapas 4 e 5 podem andar em paralelo. A antiga etapa 7 (Mercado Pago) foi unida à 5.
 
 **Teste de aceitação principal:** um bot em container, com o plugin de tickets instalado pelo painel, conecta ao Discord, abre um ticket e **mantém o ticket depois de o container ser recriado**.
 
