@@ -93,9 +93,9 @@ class Registry {
 	async install(bot: Bot, key: string, version: string, variables: Record<string, string>) {
 		await this.changePlugins(bot.id, async (manager, installed) => {
 			if (installed.some(({ plugin }) => plugin.key === key)) throw new TRPCError({ code: 'CONFLICT', message: `O plugin "${key}" já está neste bot.` })
-			await entitlements.claimPlugin(manager, bot)
 			const release = await this.findNewest(manager, key)
 			if (!release) throw new TRPCError({ code: 'NOT_FOUND', message: 'Plugin não encontrado.' })
+			await entitlements.claimPlugin(manager, bot, await manager.findOneByOrFail(Plugin, { key }))
 			checkVersion(release, key, version)
 			await this.prepare(manager, bot.id, release, installed, variables)
 			await manager.insert(BotPlugin, { botId: bot.id, pluginId: release.pluginId, releaseId: release.id })
@@ -122,6 +122,13 @@ class Registry {
 		})
 	}
 
+	/** Takes a plugin out of the bots of an account that lost the right to it, also when another plugin depends on it. Returns the bots, which receive the change after the commit. */
+	async revoke(manager: EntityManager, userId: number, pluginId: number) {
+		const installed = await manager.findBy(BotPlugin, { pluginId, bot: { userId } })
+		await manager.delete(BotPlugin, { id: In(installed.map(({ id }) => id)) })
+		return installed.map(({ botId }) => botId)
+	}
+
 	async saveVariable(botId: number, key: string, name: string, value: string) {
 		const installed = await BotPlugin.find({ where: { botId }, relations: { plugin: true, release: true } })
 		const { release } = findInstalled(installed, key)
@@ -132,6 +139,10 @@ class Registry {
 	private async changePlugins(botId: number, edit: (manager: EntityManager, installed: BotPlugin[]) => Promise<void>) {
 		// Each query has to see what another change saved while this one waited for the lock.
 		await dataSource.transaction('READ COMMITTED', async manager => {
+			const bot = await manager.findOneBy(Bot, { id: botId })
+			if (!bot) throw new TRPCError({ code: 'NOT_FOUND', message: 'Bot não encontrado.' })
+			// The account goes first, as in every change of plan or purchase: the other order could end in a deadlock.
+			await entitlements.lockPlan(manager, bot.userId)
 			// Also locks the bot: its plugins change one request at a time.
 			await manager.update(Bot, botId, { generation: () => 'generation + 1' })
 			await edit(manager, await manager.find(BotPlugin, { where: { botId }, relations: { plugin: true, release: true } }))

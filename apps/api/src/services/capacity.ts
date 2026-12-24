@@ -25,25 +25,32 @@ class Capacity {
 		})
 	}
 
-	/** Every bot takes the memory and CPU of the new plan. The oldest ones that fit stay on, and the others are only switched off. */
 	async changePlan(userId: number, planId: string) {
-		const { name, bots } = await dataSource.transaction('READ COMMITTED', async manager => {
-			// Also locks the account.
-			const { affected } = await manager.update(User, userId, { planId })
-			if (!affected) throw new TRPCError({ code: 'NOT_FOUND', message: 'Usuário não encontrado.' })
-			const plan = await manager.findOneByOrFail(Plan, { id: planId })
-			const bots = entitlements.fitBots(plan, await manager.find(Bot, { where: { userId }, order: { createdAt: 'ASC', id: 'ASC' } }))
-			for (const { id, memoryMb, isExcess } of bots) {
-				// `enabled` is saved only to switch off: a stop does not wait for the lock.
-				await manager.update(Bot, id, { memoryMb, ...(isExcess && { enabled: false }), generation: () => 'generation + 1' })
-			}
-			return { name: plan.name, bots }
-		})
-		const at = new Date().toISOString()
-		for (const { id } of bots.filter(({ isExcess }) => isExcess)) {
-			await fleet.record(id, { at, level: 'warn', plugin: null, message: `O bot foi desligado porque passou dos limites do novo plano, o ${name}.` })
+		const announce = await dataSource.transaction('READ COMMITTED', manager => this.movePlan(manager, userId, planId))
+		await announce()
+	}
+
+	/**
+	 * Every bot takes the memory and CPU of the new plan. The oldest ones that fit stay on, and the others are only switched off.
+	 * Returns what tells the nodes, to call after the commit.
+	 */
+	async movePlan(manager: EntityManager, userId: number, planId: string) {
+		// Also locks the account.
+		const { affected } = await manager.update(User, userId, { planId })
+		if (!affected) throw new TRPCError({ code: 'NOT_FOUND', message: 'Usuário não encontrado.' })
+		const plan = await manager.findOneByOrFail(Plan, { id: planId })
+		const bots = entitlements.fitBots(plan, await manager.find(Bot, { where: { userId }, order: { createdAt: 'ASC', id: 'ASC' } }))
+		for (const { id, memoryMb, isExcess } of bots) {
+			// `enabled` is saved only to switch off: a stop does not wait for the lock.
+			await manager.update(Bot, id, { memoryMb, ...(isExcess && { enabled: false }), generation: () => 'generation + 1' })
 		}
-		for (const { id } of bots) await fleet.apply(id)
+		return async () => {
+			const at = new Date().toISOString()
+			for (const { id } of bots.filter(({ isExcess }) => isExcess)) {
+				await fleet.record(id, { at, level: 'warn', plugin: null, message: `O bot foi desligado porque passou dos limites do novo plano, o ${plan.name}.` })
+			}
+			for (const { id } of bots) await fleet.apply(id)
+		}
 	}
 
 	private async changeBot({ id, userId }: Bot, edit: (manager: EntityManager, plan: Plan, current: Bot) => Promise<{ enabled: boolean } | { memoryMb: number }>) {

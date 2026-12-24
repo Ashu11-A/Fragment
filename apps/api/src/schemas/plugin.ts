@@ -1,9 +1,12 @@
 import { manifest } from '@fragment/protocol/manifest'
 import { z } from 'zod'
 import type { ReleaseStatus } from '../types/plugin'
+import { paymentService } from './billing'
 
 /** `x.y.z`, without the build metadata, which has no order. */
 export const releaseVersion = z.string().max(64).regex(/^\d+\.\d+\.\d+(-[0-9A-Za-z.-]+)?$/)
+
+const priceMessage = 'Use 0 para um plugin gratuito ou um preço de R$ 5,00 a R$ 1.000,00.'
 
 export const pluginsInput = z.object({
 	/** Part of the key. */
@@ -11,6 +14,10 @@ export const pluginsInput = z.object({
 })
 export const pluginInput = z.object({ key: z.string() })
 export const releaseInput = pluginInput.extend({ version: z.string() })
+export const setPriceInput = pluginInput.extend({
+	/** In cents of real. Zero is free. The minimum keeps the part of the platform above the card fee, which it pays. */
+	price: z.int(priceMessage).refine(price => price === 0 || (price >= 500 && price <= 100_000), priceMessage),
+})
 
 const published = z.object({
 	key: z.string(),
@@ -21,7 +28,15 @@ const published = z.object({
 	createdAt: z.date(),
 })
 export const pluginsOutput = z.array(published)
-export const pluginOutput = published.extend({ manifest })
+export const pluginOutput = published.extend({
+	manifest,
+	/** In cents of real. Zero is free. */
+	price: z.int(),
+	/** Where it can be bought. Empty when it is free. */
+	services: z.array(paymentService),
+	/** Whether the account can install it: it is free, the account created it or bought it. */
+	owned: z.boolean(),
+})
 
 export const minePluginsOutput = z.array(z.object({
 	key: z.string(),

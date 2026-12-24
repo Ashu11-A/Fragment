@@ -5,7 +5,10 @@ import { parseEnv } from 'node:util'
 import { z } from 'zod'
 import type { Config } from './types/config'
 
-const secrets = ['VAULT_KEYS', 'CREDENTIAL_SECRET', 'SIGNING_KEY', 'DISCORD_CLIENT_SECRET', 'GOOGLE_CLIENT_SECRET'] as const
+const secrets = [
+	'VAULT_KEYS', 'CREDENTIAL_SECRET', 'SIGNING_KEY', 'DISCORD_CLIENT_SECRET', 'GOOGLE_CLIENT_SECRET',
+	'STRIPE_SECRET_KEY', 'STRIPE_WEBHOOK_SECRET', 'MERCADOPAGO_ACCESS_TOKEN', 'MERCADOPAGO_WEBHOOK_SECRET', 'MERCADOPAGO_CLIENT_SECRET',
+] as const
 const KEY_BYTES = 32
 
 const filled = z.string().min(1)
@@ -33,6 +36,18 @@ const signingKey = z.string().transform((value, context) => {
 	return z.NEVER
 })
 
+const stripe = z.object({
+	STRIPE_SECRET_KEY: filled,
+	STRIPE_WEBHOOK_SECRET: filled,
+})
+
+const mercadopago = z.object({
+	MERCADOPAGO_ACCESS_TOKEN: filled,
+	MERCADOPAGO_WEBHOOK_SECRET: filled,
+	MERCADOPAGO_CLIENT_ID: filled,
+	MERCADOPAGO_CLIENT_SECRET: filled,
+})
+
 const environment = z.object({
 	DATABASE_URL: z.url({ protocol: /^mysql$/, error: 'use mysql://usuario:senha@host:porta/banco' }),
 	HOST: filled,
@@ -49,6 +64,11 @@ const environment = z.object({
 	ADMIN_DISCORD_ID: z.string().regex(/^\d{17,20}$/, 'use o ID numérico da conta no Discord'),
 	DISCORD_OAUTH_URL: webUrl.optional(),
 	GOOGLE_OAUTH_URL: webUrl.optional(),
+	STRIPE_API_URL: webUrl.optional(),
+	MERCADOPAGO_API_URL: webUrl.optional(),
+	MERCADOPAGO_AUTH_URL: webUrl.optional(),
+	stripe: stripe.optional(),
+	mercadopago: mercadopago.optional(),
 	DASHBOARD_PATH: z.string().default(join(import.meta.dirname, '../../dashboard/dist')),
 	FILES_PATH: z.string().default(join(import.meta.dirname, '../files')),
 })
@@ -57,14 +77,17 @@ const environment = z.object({
 function readConfig(): Config {
 	// An empty line of the .env file is the same as a missing one.
 	const values = Object.fromEntries(Object.entries(process.env).filter(([, value]) => value))
-	const example = parseEnv(readFileSync(join(import.meta.dirname, '../.env.example'), 'utf8'))
+	// The optional variables are commented out in the example, and their values count too.
+	const example = parseEnv(readFileSync(join(import.meta.dirname, '../.env.example'), 'utf8').replace(/^# (?=[A-Z_]+=)/gm, ''))
 	const copied = secrets.filter(name => values[name] === example[name])
 	if (copied.length) refuse(copied.map(name => `${name}: troque o valor de exemplo por um segredo seu`))
 
-	const { data: env, error } = environment.safeParse(values)
+	// A payment service without any of its variables is absent. With only some, the others are missing.
+	const pick = (service: z.ZodObject) => Object.keys(service.shape).some(name => values[name]) ? values : undefined
+	const { data: env, error } = environment.safeParse({ ...values, stripe: pick(stripe), mercadopago: pick(mercadopago) })
 	if (error) {
 		refuse(error.issues.map(({ path, message }) => {
-			const name = String(path[0])
+			const name = String(path.at(-1))
 			return `${name}: ${values[name] ? message : 'não está definida'}`
 		}))
 	}
@@ -79,6 +102,19 @@ function readConfig(): Config {
 		botImage: env.BOT_IMAGE,
 		discord: { id: env.DISCORD_CLIENT_ID, secret: env.DISCORD_CLIENT_SECRET, url: env.DISCORD_OAUTH_URL },
 		google: { id: env.GOOGLE_CLIENT_ID, secret: env.GOOGLE_CLIENT_SECRET, url: env.GOOGLE_OAUTH_URL },
+		stripe: env.stripe && {
+			secretKey: env.stripe.STRIPE_SECRET_KEY,
+			webhookSecret: env.stripe.STRIPE_WEBHOOK_SECRET,
+			url: env.STRIPE_API_URL,
+		},
+		mercadopago: env.mercadopago && {
+			accessToken: env.mercadopago.MERCADOPAGO_ACCESS_TOKEN,
+			webhookSecret: env.mercadopago.MERCADOPAGO_WEBHOOK_SECRET,
+			clientId: env.mercadopago.MERCADOPAGO_CLIENT_ID,
+			clientSecret: env.mercadopago.MERCADOPAGO_CLIENT_SECRET,
+			url: env.MERCADOPAGO_API_URL,
+			authUrl: env.MERCADOPAGO_AUTH_URL,
+		},
 		adminDiscordId: env.ADMIN_DISCORD_ID,
 		dashboardPath: resolve(env.DASHBOARD_PATH),
 		filesPath: resolve(env.FILES_PATH),

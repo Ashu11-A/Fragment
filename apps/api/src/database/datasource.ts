@@ -2,6 +2,11 @@ import { createPool, type PoolOptions } from 'mysql2'
 import { DataSource } from 'typeorm'
 import { config } from '../config'
 import { Activity } from './entity/Activity'
+import { Connection } from './entity/billing/Connection'
+import { PaymentEvent } from './entity/billing/PaymentEvent'
+import { Payout } from './entity/billing/Payout'
+import { Purchase } from './entity/billing/Purchase'
+import { Subscription } from './entity/billing/Subscription'
 import { Bot } from './entity/Bot'
 import { BotPlugin } from './entity/BotPlugin'
 import { File } from './entity/File'
@@ -16,6 +21,7 @@ import { Runtime } from './entity/Runtime'
 import { Session } from './entity/Session'
 import { Setting } from './entity/Setting'
 import { User } from './entity/User'
+import { Billing1766587423000 } from './migration/Billing'
 import { Distribution1766534400000 } from './migration/Distribution'
 import { Initial1766448000000 } from './migration/Initial'
 import { Memory1766620800000 } from './migration/Memory'
@@ -36,8 +42,11 @@ export const dataSource = new DataSource({
 	driver: { createPool: createUtcPool },
 	url: config.databaseUrl,
 	timezone: 'Z',
-	entities: [Activity, Bot, BotPlugin, File, Identity, Key, Node, Plan, Plugin, PluginRelease, Rollout, Runtime, Session, Setting, User],
-	migrations: [Initial1766448000000, Distribution1766534400000, Memory1766620800000, Rollout1766707200000],
+	entities: [
+		Activity, Bot, BotPlugin, File, Identity, Key, Node, Plan, Plugin, PluginRelease, Rollout, Runtime, Session, Setting, User,
+		Connection, PaymentEvent, Payout, Purchase, Subscription,
+	],
+	migrations: [Initial1766448000000, Distribution1766534400000, Billing1766587423000, Memory1766620800000, Rollout1766707200000],
 	migrationsRun: true,
 	synchronize: false,
 })

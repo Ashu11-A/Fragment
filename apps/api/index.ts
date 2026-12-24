@@ -5,6 +5,8 @@ import { getHTTPStatusCodeFromError } from '@trpc/server/http'
 import fastify, { type FastifyError, type FastifyRequest } from 'fastify'
 import { router, type AppRouter } from './routes'
 import { oauth } from './routes/auth/oauth'
+import { connect } from './routes/billing/connect'
+import { notify } from './routes/billing/notify'
 import { download } from './routes/plugins/download'
 import { publish } from './routes/plugins/publish'
 import { publishRuntime } from './routes/runtimes/publish'
@@ -12,6 +14,7 @@ import { config } from './src/config'
 import { dashboard } from './src/dashboard'
 import { dataSource, openDatabase } from './src/database/datasource'
 import { gateway } from './src/gateway'
+import { startBilling } from './src/jobs/billing'
 import { startCleanup } from './src/jobs/cleanup'
 import { rollouts } from './src/services/rollouts'
 import { createContext } from './src/trpc'
@@ -44,6 +47,8 @@ app.setErrorHandler<FastifyError | TRPCError>((error, request, reply) => {
 
 await app.register(cookie)
 await app.register(oauth)
+await app.register(connect)
+await app.register(notify)
 await app.register(gateway)
 await app.register(publish)
 await app.register(publishRuntime)
@@ -78,6 +83,7 @@ try {
 	await openDatabase()
 	startCleanup(app.log)
 	await rollouts.start(app.log)
+	startBilling(app.log)
 	await app.listen({ host: config.host, port: config.port })
 } catch (error) {
 	fail(error)

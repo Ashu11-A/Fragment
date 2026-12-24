@@ -18,6 +18,10 @@ export class Plugin extends BaseEntity {
 	@JoinColumn({ name: 'userId' })
 	user!: User
 
+	/** In cents of real. Zero is free. */
+	@Column({ type: 'int', default: 0 })
+	price!: number
+
 	@CreateDateColumn()
 	createdAt!: Date
 }

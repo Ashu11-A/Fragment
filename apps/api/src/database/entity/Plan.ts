@@ -10,7 +10,7 @@ export class Plan extends BaseEntity {
 	@Column({ type: 'varchar', length: 64 })
 	name!: string
 
-	/** Monthly, in cents of real. Null while the price is not decided. */
+	/** Monthly, in cents of real. Null only in a database from before the prices, until the next start. */
 	@Column({ type: 'int', nullable: true })
 	price!: number | null
 

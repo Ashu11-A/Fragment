@@ -12,6 +12,28 @@ export interface OAuthClient {
 	url?: string
 }
 
+export interface StripeAccount {
+	secretKey: string
+	/** Checks the signature of the notifications. */
+	webhookSecret: string
+	/** Replaces the address of the API, for the fake service. */
+	url?: string
+}
+
+export interface MercadoPagoAccount {
+	/** Of the platform, which receives the subscriptions. */
+	accessToken: string
+	/** Checks the signature of the notifications. */
+	webhookSecret: string
+	/** With `clientSecret`, connects the accounts of the creators. */
+	clientId: string
+	clientSecret: string
+	/** Replaces the address of the API, for the fake service. */
+	url?: string
+	/** Replaces the address of the page where the creator authorizes the connection. */
+	authUrl?: string
+}
+
 export interface Config {
 	databaseUrl: string
 	host: string
@@ -28,6 +50,10 @@ export interface Config {
 	botImage: string
 	discord: OAuthClient
 	google: OAuthClient
+	/** Absent when the service is not offered. */
+	stripe?: StripeAccount
+	/** Absent when the service is not offered. */
+	mercadopago?: MercadoPagoAccount
 	adminDiscordId: string
 	/** Folder with the built dashboard. */
 	dashboardPath: string

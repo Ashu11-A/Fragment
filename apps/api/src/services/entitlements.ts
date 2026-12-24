@@ -1,15 +1,17 @@
 import { TRPCError } from '@trpc/server'
 import type { EntityManager } from 'typeorm'
 import { dataSource } from '../database/datasource'
+import { Purchase } from '../database/entity/billing/Purchase'
 import { Bot } from '../database/entity/Bot'
 import { BotPlugin } from '../database/entity/BotPlugin'
 import { Plan } from '../database/entity/Plan'
+import type { Plugin } from '../database/entity/Plugin'
 import { User } from '../database/entity/User'
 
 /** Between two choices of memory. */
 const MEMORY_STEP_MB = 512
 
-/** The only answer to what the plan of an account allows. */
+/** The only answer to what an account can do, by its plan and by what it bought. */
 class Entitlements {
 	/** The account stays locked until the transaction ends, so simultaneous requests are counted one by one. */
 	async lockPlan(manager: EntityManager, ownerId: number) {
@@ -72,13 +74,21 @@ class Entitlements {
 		}
 	}
 
-	/** Refuses one more plugin above the limit of the owner of the bot, whoever installs it. */
-	async claimPlugin(manager: EntityManager, { id: botId, userId }: Bot) {
-		// The caller locked the bot, which is enough to count its plugins. Locking the account after the bot could deadlock with `Capacity`.
-		const { plan } = await manager.findOneOrFail(User, { where: { id: userId }, relations: { plan: true } })
-		if (plan.maxPlugins !== null && await manager.countBy(BotPlugin, { botId }) >= plan.maxPlugins) {
-			throw new TRPCError({ code: 'FORBIDDEN', message: `O plano ${plan.name} permite até ${plan.maxPlugins} plugin(s) por bot. Remova um ou mude de plano.` })
+	/** Refuses a paid plugin that the owner of the bot did not buy, and a free one above the limit of the plan, whoever installs it. */
+	async claimPlugin(manager: EntityManager, { id: botId, userId }: Bot, plugin: Plugin) {
+		const plan = await this.lockPlan(manager, userId)
+		if (plugin.price) {
+			if (await this.ownsPlugin(manager, userId, plugin)) return
+			throw new TRPCError({ code: 'FORBIDDEN', message: `O plugin "${plugin.key}" é pago, e a conta dona do bot não o comprou.` })
 		}
+		if (plan.maxPlugins !== null && await manager.countBy(BotPlugin, { botId, plugin: { price: 0 } }) >= plan.maxPlugins) {
+			throw new TRPCError({ code: 'FORBIDDEN', message: `O plano ${plan.name} permite até ${plan.maxPlugins} plugin(s) gratuito(s) por bot. Remova um ou mude de plano.` })
+		}
+	}
+
+	/** Whether an account can install a plugin: it is free, the account created it or has a confirmed purchase. */
+	async ownsPlugin(manager: EntityManager, userId: number, { id: pluginId, userId: creatorId, price }: Plugin) {
+		return !price || creatorId === userId || manager.existsBy(Purchase, { userId, pluginId, status: 'paid' })
 	}
 
 	private async checkTotal(manager: EntityManager, { name, totalMemoryMb }: Plan, ownerId: number, addedMb: number) {

@@ -47,6 +47,7 @@ jobs:
       BOT_IMAGE: localhost/fragment-bot@sha256:0000000000000000000000000000000000000000000000000000000000000000
       DISCORD_CLIENT_ID: ci-discord
       GOOGLE_CLIENT_ID: ci-google
+      MERCADOPAGO_CLIENT_ID: ci-mercadopago
       ADMIN_DISCORD_ID: '100000000000000001'
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -60,6 +61,11 @@ jobs:
             echo "SIGNING_KEY=$(openssl genpkey -algorithm ed25519 -outform DER | base64 -w0)"
             echo "DISCORD_CLIENT_SECRET=$(openssl rand -hex 16)"
             echo "GOOGLE_CLIENT_SECRET=$(openssl rand -hex 16)"
+            echo "STRIPE_SECRET_KEY=$(openssl rand -hex 16)"
+            echo "STRIPE_WEBHOOK_SECRET=$(openssl rand -hex 16)"
+            echo "MERCADOPAGO_ACCESS_TOKEN=$(openssl rand -hex 16)"
+            echo "MERCADOPAGO_WEBHOOK_SECRET=$(openssl rand -hex 16)"
+            echo "MERCADOPAGO_CLIENT_SECRET=$(openssl rand -hex 16)"
           } >> "$GITHUB_ENV"
       - name: Testes da API
         run: bun run test
