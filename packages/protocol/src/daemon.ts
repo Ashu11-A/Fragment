@@ -4,6 +4,8 @@ import { manifest } from './manifest'
 
 export * from './common'
 
+const image = z.string().regex(/@sha256:[0-9a-f]{64}$/)
+
 /**
  * Plugin signature: Ed25519 over the UTF-8 bytes of `<key>\n<version>\n<sha256>`, without a final line break.
  * `sha256` is the lowercase hexadecimal text, as in the message.
@@ -13,7 +15,7 @@ export const instanceSpec = z.strictObject({
 	botId: id,
 	generation: id,
 	state: z.enum(['running', 'stopped']),
-	image: z.string().regex(/@sha256:[0-9a-f]{64}$/),
+	image,
 	memoryMb: id,
 	cpu: z.number().positive(),
 	credential: text,
@@ -45,6 +47,7 @@ export const methods = {
 		deleteData: z.boolean(),
 	}).meta({ id: 'RemoveParams' }), z.null()),
 	'plugin.inspect': method('Inspect', 'plugin.inspect', z.strictObject({
+		image,
 		url: text,
 		sha256,
 	}).meta({ id: 'InspectParams' }), manifest),

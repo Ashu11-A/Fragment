@@ -27,7 +27,8 @@ done";
 const DROP: &str = "rm -rf .previous";
 
 /// The previous container is set aside only after the copy of its database is complete, and it goes
-/// before the copy does. So a copy left by another update is never restored.
+/// before the copy does. If it is removed by hand, the `daemon.db` still knows that the copy is
+/// complete. So a copy left by another update is never restored.
 impl Docker {
 	pub async fn has_previous(&self, bot: NonZeroU64) -> Result<bool> {
 		Ok(self.inspect(&previous(bot)).await?.is_some())
@@ -43,53 +44,49 @@ impl Docker {
 		Ok(generations)
 	}
 
-	/// Starts the created container in the place of the current one, already stopped and kept aside.
-	pub async fn replace(&self, spec: &InstanceSpec) -> Result<()> {
-		let bot = spec.bot_id;
-		self.set_aside(spec).await?;
+	/// Starts the created container in the place of the current one, if there is still one.
+	pub async fn replace(&self, bot: NonZeroU64) -> Result<()> {
+		self.discard(&name(bot)).await?;
 		self.rename(&next(bot), &name(bot)).await?;
 		self.start(bot).await
 	}
 
-	/// Keeps the current container, already stopped, and a copy of its database. When the current
-	/// one was still waiting for its confirmation, the way back stays the one before it.
-	async fn set_aside(&self, spec: &InstanceSpec) -> Result<()> {
-		let current = name(spec.bot_id);
-		if self.has_previous(spec.bot_id).await? {
-			return self.discard(&current).await;
-		}
-		if self.inspect(&current).await?.is_none() {
-			return Ok(());
-		}
+	/// Keeps a copy of the database of a bot that is not running.
+	pub async fn copy(&self, spec: &InstanceSpec) -> Result<()> {
 		self.run(spec, COPY)
 			.await
-			.context("Não foi possível copiar o banco de dados")?;
-		self.rename(&current, &previous(spec.bot_id)).await
+			.context("Não foi possível copiar o banco de dados")
 	}
 
-	/// Discards the generation of `spec` and starts the previous one with its data. It can be
-	/// repeated after an interruption at any point.
-	pub async fn roll_back(&self, spec: &InstanceSpec) -> Result<()> {
-		let bot = spec.bot_id;
+	/// Keeps the current container, already stopped and with its database copied.
+	pub async fn set_aside(&self, bot: NonZeroU64) -> Result<()> {
+		self.rename(&name(bot), &previous(bot)).await
+	}
+
+	/// Discards the current generation and restores the copy of the database. It can be repeated
+	/// until the previous generation starts.
+	pub async fn restore(&self, spec: &InstanceSpec) -> Result<()> {
+		self.discard(&name(spec.bot_id)).await?;
+		self.run(spec, RESTORE)
+			.await
+			.context("Não foi possível restaurar o banco de dados")
+	}
+
+	/// Starts the previous generation in its place, or answers `false` when its container is gone.
+	pub async fn bring_back(&self, bot: NonZeroU64) -> Result<bool> {
 		self.discard(&next(bot)).await?;
 		if self.has_previous(bot).await? {
-			self.discard(&name(bot)).await?;
-			self.run(spec, RESTORE)
-				.await
-				.context("Não foi possível restaurar o banco de dados")?;
 			self.rename(&previous(bot), &name(bot)).await?;
-			self.start(bot).await?;
-			self.drop_copy(spec).await;
-			return Ok(());
 		}
-		self.start(bot).await
+		if self.find(bot).await?.is_none() {
+			return Ok(false);
+		}
+		self.start(bot).await?;
+		Ok(true)
 	}
 
-	/// Gives up the way back of the current generation, if it still has one.
+	/// Deletes the way back, no longer needed: the previous container and the copy of the database.
 	pub async fn settle(&self, spec: &InstanceSpec) -> Result<()> {
-		if !self.has_previous(spec.bot_id).await? {
-			return Ok(());
-		}
 		self.discard(&previous(spec.bot_id)).await?;
 		self.drop_copy(spec).await;
 		Ok(())
@@ -103,7 +100,8 @@ impl Docker {
 		}
 	}
 
-	/// Runs a script in the data folder of a bot, in a short-lived container of its image.
+	/// Runs a script in the data folder of a bot, in a short-lived container of the image of `spec`,
+	/// which has to be in this node.
 	async fn run(&self, spec: &InstanceSpec, script: &str) -> Result<()> {
 		let container = copier(spec.bot_id);
 		// Left by a daemon that ended in the middle of a script.

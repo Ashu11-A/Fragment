@@ -50,6 +50,7 @@ const environment = z.object({
 	DISCORD_OAUTH_URL: webUrl.optional(),
 	GOOGLE_OAUTH_URL: webUrl.optional(),
 	DASHBOARD_PATH: z.string().default(join(import.meta.dirname, '../../dashboard/dist')),
+	FILES_PATH: z.string().default(join(import.meta.dirname, '../files')),
 })
 
 /** Ends the process when a variable is wrong. The message has the names, never the values. */
@@ -80,6 +81,7 @@ function readConfig(): Config {
 		google: { id: env.GOOGLE_CLIENT_ID, secret: env.GOOGLE_CLIENT_SECRET, url: env.GOOGLE_OAUTH_URL },
 		adminDiscordId: env.ADMIN_DISCORD_ID,
 		dashboardPath: resolve(env.DASHBOARD_PATH),
+		filesPath: resolve(env.FILES_PATH),
 	}
 }
 

@@ -1,115 +1,112 @@
 import { useState } from 'react'
-import { errorMessage, type Outputs } from '../../shared/api'
+import { errorMessage } from '../../shared/api'
 import { Button } from '../../shared/ui/Button'
 import { Dialog } from '../../shared/ui/Dialog'
 import { EmptyState } from '../../shared/ui/EmptyState'
-import { Field } from '../../shared/ui/Field'
 import { Notice } from '../../shared/ui/Notice'
+import { VariableField } from '../plugins/VariableField'
+import { isHidden, type SavedVariable, type Variable } from '../plugins/variables'
 import { useBot, useBotVariable } from './useBot'
-
-type Variable = Outputs['bots']['get']['variables'][number]
+import type { InstalledPlugin } from './usePlugins'
 
 export function VariableSection({ botId }: { botId: number }) {
-	const { variables } = useBot(botId)
-	const [editing, setEditing] = useState<Variable | 'new' | null>(null)
-	const [savedName, setSavedName] = useState<string | null>(null)
-	const edit = (target: Variable | 'new') => {
-		setSavedName(null)
-		setEditing(target)
-	}
+	const plugins = useBot(botId).plugins.filter(({ envs }) => envs.length > 0)
 	return (
 		<section>
-			<div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-				<div>
-					<h2 className="font-semibold">Variáveis</h2>
-					<p className="mt-1 text-sm text-muted-foreground">Valores que os plugins do bot leem.</p>
-				</div>
-				<Button variant="secondary" onClick={() => edit('new')}>Adicionar variável</Button>
+			<h2 className="font-semibold">Variáveis</h2>
+			<p className="mt-1 mb-4 text-sm text-muted-foreground">Valores que os plugins do bot leem.</p>
+			{plugins.length === 0 && <EmptyState title="Nenhuma variável" description="As que os plugins instalados pedem aparecem aqui." />}
+			<div className="space-y-4">
+				{plugins.map(plugin => (
+					<div key={plugin.key} className="rounded-xl border bg-card px-4">
+						<h3 className="pt-3 text-sm font-medium wrap-anywhere">Plugin {plugin.key}</h3>
+						<VariableList botId={botId} plugin={plugin} />
+					</div>
+				))}
 			</div>
-			{savedName && <Notice tone="success" className="mb-4">Variável {savedName} salva.</Notice>}
-			{variables.length === 0
-				? <EmptyState title="Nenhuma variável" description="Adicione as que o plugin pede para funcionar." />
-				: (
-					<ul className="divide-y rounded-xl border bg-card">
-						{variables.map(variable => (
-							<li key={`${variable.plugin}/${variable.name}`} className="flex items-center gap-4 px-4 py-3 text-sm">
-								<div className="min-w-0 flex-1">
-									<p className="font-mono font-medium wrap-anywhere">{variable.name}</p>
-									<p className="mt-0.5 text-xs text-muted-foreground">Plugin {variable.plugin}</p>
-									<p className="mt-1.5 wrap-anywhere">
-										{variable.secret ? 'Definida. O valor é secreto e não aparece.' : variable.value || 'Vazia'}
-									</p>
-								</div>
-								<Button variant="secondary" size="sm" aria-label={`Alterar ${variable.name}, do plugin ${variable.plugin}`} onClick={() => edit(variable)}>
-									Alterar
-								</Button>
-							</li>
-						))}
-					</ul>
-				)}
-			{editing && (
-				<VariableDialog
-					botId={botId}
-					variable={editing === 'new' ? undefined : editing}
-					onSave={name => {
-						setEditing(null)
-						setSavedName(name)
-					}}
-					onClose={() => setEditing(null)}
-				/>
-			)}
 		</section>
 	)
 }
 
+/** Every variable that the installed version declares, with or without a value. */
+export function VariableList({ botId, plugin: { key, envs } }: { botId: number, plugin: InstalledPlugin }) {
+	const { variables } = useBot(botId)
+	const findSaved = (name: string) => variables.find(variable => variable.plugin === key && variable.name === name)
+	const [editing, setEditing] = useState<Variable | null>(null)
+	const [savedName, setSavedName] = useState<string | null>(null)
+	return (
+		<>
+			<ul className="divide-y">
+				{envs.map(env => (
+					<li key={env.name} className="flex items-center gap-4 py-3 text-sm">
+						<div className="min-w-0 flex-1 wrap-anywhere">
+							<p className="font-mono font-medium">{env.name}</p>
+							<p className="mt-0.5 text-xs text-muted-foreground">{env.description}</p>
+							<p className="mt-1.5">{describe(env, findSaved(env.name))}</p>
+						</div>
+						<Button
+							variant="secondary"
+							size="sm"
+							aria-label={`Alterar ${env.name}, do plugin ${key}`}
+							onClick={() => {
+								setSavedName(null)
+								setEditing(env)
+							}}
+						>
+							Alterar
+						</Button>
+					</li>
+				))}
+			</ul>
+			{savedName && <Notice tone="success" className="mb-4">Variável {savedName} salva.</Notice>}
+			{editing && (
+				<VariableDialog
+					botId={botId}
+					plugin={key}
+					variable={editing}
+					saved={findSaved(editing.name)}
+					onSave={() => {
+						setEditing(null)
+						setSavedName(editing.name)
+					}}
+					onClose={() => setEditing(null)}
+				/>
+			)}
+		</>
+	)
+}
+
+function describe(variable: Variable, saved?: SavedVariable) {
+	if (isHidden(variable, saved)) return 'Definida. O valor é secreto e não aparece.'
+	if (saved?.value) return saved.value
+	return variable.default ? `${variable.default} (padrão)` : 'Vazia'
+}
+
 interface VariableDialogProps {
 	botId: number
-	/** The one to replace. Without it, the dialog creates one. */
-	variable?: Variable
-	onSave: (name: string) => void
+	/** Key of the plugin. */
+	plugin: string
+	variable: Variable
+	saved?: SavedVariable
+	onSave: () => void
 	onClose: () => void
 }
 
-function VariableDialog({ botId, variable, onSave, onClose }: VariableDialogProps) {
+function VariableDialog({ botId, plugin, variable, saved, onSave, onClose }: VariableDialogProps) {
 	const { mutate, isPending, error } = useBotVariable(botId)
-	const [isSecret, setSecret] = useState(variable?.secret ?? false)
 	return (
-		<Dialog title={variable ? `Alterar ${variable.name}` : 'Adicionar variável'} onClose={onClose}>
+		<Dialog title={`Alterar ${variable.name}`} onClose={onClose}>
 			<form
 				className="space-y-4"
 				onSubmit={event => {
 					event.preventDefault()
-					const form = new FormData(event.currentTarget)
-					const name = String(form.get('name'))
-					mutate(
-						{ id: botId, plugin: String(form.get('plugin')), name, value: String(form.get('value')), secret: isSecret },
-						{ onSuccess: () => onSave(name) },
-					)
+					const value = String(new FormData(event.currentTarget).get(variable.name))
+					// The field of a hidden value starts empty, and leaving it so keeps the value.
+					if (!value && isHidden(variable, saved)) return onClose()
+					mutate({ id: botId, plugin, name: variable.name, value }, { onSuccess: onSave })
 				}}
 			>
-				<Field
-					label="Chave do plugin"
-					name="plugin"
-					required
-					readOnly={Boolean(variable)}
-					defaultValue={variable?.plugin}
-					autoComplete="off"
-					hint={variable ? undefined : 'Como em base ou meu-plugin.'}
-				/>
-				<Field label="Nome" name="name" required readOnly={Boolean(variable)} defaultValue={variable?.name} autoComplete="off" className="font-mono" />
-				<Field
-					label={variable ? 'Novo valor' : 'Valor'}
-					name="value"
-					type={isSecret ? 'password' : 'text'}
-					required={isSecret}
-					defaultValue={variable?.value ?? ''}
-					autoComplete={isSecret ? 'new-password' : 'off'}
-					hint={variable?.secret ? 'Substitui o valor atual, que não pode ser visto.' : undefined}
-				/>
-				<label className="flex items-start gap-2 text-sm">
-					<input type="checkbox" className="mt-0.5 size-4 shrink-0" checked={isSecret} onChange={event => setSecret(event.target.checked)} />
-					<span>Secreta: depois de salvo, o valor não aparece mais.</span>
-				</label>
+				<VariableField variable={variable} saved={saved} />
 				{error && <Notice tone="error">{errorMessage(error)}</Notice>}
 				<div className="flex flex-wrap justify-end gap-2 pt-2">
 					<Button variant="secondary" onClick={onClose}>Cancelar</Button>

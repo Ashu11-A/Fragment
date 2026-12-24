@@ -42,7 +42,7 @@ Cada método declara `params` e `result` juntos. Campos desconhecidos são **rec
 | API → daemon | `instance.apply` | `InstanceSpec` |
 | API → daemon | `instance.ready` | `botId`, `generation`: o bot confirmou o início |
 | API → daemon | `instance.remove` | `botId`, `deleteData` |
-| API → daemon | `plugin.inspect` | URL e `sha256` do arquivo; devolve o manifesto |
+| API → daemon | `plugin.inspect` | imagem do bot, por digest, e URL e `sha256` do arquivo; devolve o manifesto. Um node sem bots também inspeciona |
 | daemon → API | `instance.status` | `botId`, `generation`, `state`, motivo da falha |
 | daemon → API | `instance.stats` | CPU e memória, a cada 5 s |
 | daemon → API | `instance.log` | linhas do console, em lotes |

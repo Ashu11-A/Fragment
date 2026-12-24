@@ -5,6 +5,7 @@ import { build } from './build'
 import { dev } from './dev'
 import { migrate } from './migrate'
 import { generateMigration } from './migration'
+import { publish } from './publish'
 
 const { values: { image }, positionals: [command, name] } = parseArgs({ options: { image: { type: 'string' } }, allowPositionals: true })
 const folder = process.cwd()
@@ -18,6 +19,8 @@ if (command === 'build') {
 
 if (command === 'dev') process.exit(await dev(folder, image))
 
+if (command === 'publish') process.exit(await publish(folder))
+
 if (command === 'migrate') {
 	const files = await migrate(folder)
 	console.log(files.length ? `Arquivos convertidos:\n${files.join('\n')}` : 'O plugin já está convertido.')
@@ -30,5 +33,5 @@ if (command === 'migration' && name) {
 	process.exit()
 }
 
-console.error('Uso: fragment build | dev [--image <imagem>] | migrate | migration <nome>')
+console.error('Uso: fragment build | dev [--image <imagem>] | publish | migrate | migration <nome>')
 process.exit(1)

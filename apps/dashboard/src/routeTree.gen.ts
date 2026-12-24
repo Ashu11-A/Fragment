@@ -15,13 +15,19 @@ import { Route as LoginRouteImport } from './routes/login'
 import { Route as SessionLicensedRouteImport } from './routes/_session/_licensed'
 import { Route as SessionLicensedAdminRouteImport } from './routes/_session/_licensed/_admin'
 import { Route as SessionLicensedAccountRouteImport } from './routes/_session/_licensed/account'
+import { Route as SessionLicensedPublishingRouteImport } from './routes/_session/_licensed/publishing'
 import { Route as SessionLicensedBotsIndexRouteImport } from './routes/_session/_licensed/bots.index'
 import { Route as SessionLicensedBotsBotIdRouteImport } from './routes/_session/_licensed/bots.$botId'
 import { Route as SessionLicensedBotsNewRouteImport } from './routes/_session/_licensed/bots.new'
+import { Route as SessionLicensedStoreIndexRouteImport } from './routes/_session/_licensed/store.index'
+import { Route as SessionLicensedStoreKeyRouteImport } from './routes/_session/_licensed/store.$key'
 import { Route as SessionLicensedAdminAdminNodesRouteImport } from './routes/_session/_licensed/_admin/admin.nodes'
+import { Route as SessionLicensedAdminAdminRuntimesRouteImport } from './routes/_session/_licensed/_admin/admin.runtimes'
+import { Route as SessionLicensedAdminAdminSubmissionsRouteImport } from './routes/_session/_licensed/_admin/admin.submissions'
 import { Route as SessionLicensedAdminAdminUsersRouteImport } from './routes/_session/_licensed/_admin/admin.users'
 import { Route as SessionLicensedBotsBotIdIndexRouteImport } from './routes/_session/_licensed/bots.$botId.index'
 import { Route as SessionLicensedBotsBotIdConsoleRouteImport } from './routes/_session/_licensed/bots.$botId.console'
+import { Route as SessionLicensedBotsBotIdPluginsRouteImport } from './routes/_session/_licensed/bots.$botId.plugins'
 import { Route as SessionLicensedBotsBotIdSettingsRouteImport } from './routes/_session/_licensed/bots.$botId.settings'
 
 const IndexRoute = IndexRouteImport.update({
@@ -51,6 +57,12 @@ const SessionLicensedAccountRoute = SessionLicensedAccountRouteImport.update({
   path: '/account',
   getParentRoute: () => SessionLicensedRoute,
 } as any)
+const SessionLicensedPublishingRoute =
+  SessionLicensedPublishingRouteImport.update({
+    id: '/publishing',
+    path: '/publishing',
+    getParentRoute: () => SessionLicensedRoute,
+  } as any)
 const SessionLicensedBotsIndexRoute =
   SessionLicensedBotsIndexRouteImport.update({
     id: '/bots/',
@@ -68,10 +80,33 @@ const SessionLicensedBotsNewRoute = SessionLicensedBotsNewRouteImport.update({
   path: '/bots/new',
   getParentRoute: () => SessionLicensedRoute,
 } as any)
+const SessionLicensedStoreIndexRoute =
+  SessionLicensedStoreIndexRouteImport.update({
+    id: '/store/',
+    path: '/store/',
+    getParentRoute: () => SessionLicensedRoute,
+  } as any)
+const SessionLicensedStoreKeyRoute = SessionLicensedStoreKeyRouteImport.update({
+  id: '/store/$key',
+  path: '/store/$key',
+  getParentRoute: () => SessionLicensedRoute,
+} as any)
 const SessionLicensedAdminAdminNodesRoute =
   SessionLicensedAdminAdminNodesRouteImport.update({
     id: '/admin/nodes',
     path: '/admin/nodes',
+    getParentRoute: () => SessionLicensedAdminRoute,
+  } as any)
+const SessionLicensedAdminAdminRuntimesRoute =
+  SessionLicensedAdminAdminRuntimesRouteImport.update({
+    id: '/admin/runtimes',
+    path: '/admin/runtimes',
+    getParentRoute: () => SessionLicensedAdminRoute,
+  } as any)
+const SessionLicensedAdminAdminSubmissionsRoute =
+  SessionLicensedAdminAdminSubmissionsRouteImport.update({
+    id: '/admin/submissions',
+    path: '/admin/submissions',
     getParentRoute: () => SessionLicensedAdminRoute,
   } as any)
 const SessionLicensedAdminAdminUsersRoute =
@@ -92,6 +127,12 @@ const SessionLicensedBotsBotIdConsoleRoute =
     path: '/console',
     getParentRoute: () => SessionLicensedBotsBotIdRoute,
   } as any)
+const SessionLicensedBotsBotIdPluginsRoute =
+  SessionLicensedBotsBotIdPluginsRouteImport.update({
+    id: '/plugins',
+    path: '/plugins',
+    getParentRoute: () => SessionLicensedBotsBotIdRoute,
+  } as any)
 const SessionLicensedBotsBotIdSettingsRoute =
   SessionLicensedBotsBotIdSettingsRouteImport.update({
     id: '/settings',
@@ -103,12 +144,18 @@ export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/login': typeof LoginRoute
   '/account': typeof SessionLicensedAccountRoute
+  '/publishing': typeof SessionLicensedPublishingRoute
   '/bots/$botId': typeof SessionLicensedBotsBotIdRouteWithChildren
   '/bots/new': typeof SessionLicensedBotsNewRoute
+  '/store/$key': typeof SessionLicensedStoreKeyRoute
   '/bots/': typeof SessionLicensedBotsIndexRoute
+  '/store/': typeof SessionLicensedStoreIndexRoute
   '/admin/nodes': typeof SessionLicensedAdminAdminNodesRoute
+  '/admin/runtimes': typeof SessionLicensedAdminAdminRuntimesRoute
+  '/admin/submissions': typeof SessionLicensedAdminAdminSubmissionsRoute
   '/admin/users': typeof SessionLicensedAdminAdminUsersRoute
   '/bots/$botId/console': typeof SessionLicensedBotsBotIdConsoleRoute
+  '/bots/$botId/plugins': typeof SessionLicensedBotsBotIdPluginsRoute
   '/bots/$botId/settings': typeof SessionLicensedBotsBotIdSettingsRoute
   '/bots/$botId/': typeof SessionLicensedBotsBotIdIndexRoute
 }
@@ -116,11 +163,17 @@ export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/login': typeof LoginRoute
   '/account': typeof SessionLicensedAccountRoute
+  '/publishing': typeof SessionLicensedPublishingRoute
   '/bots/new': typeof SessionLicensedBotsNewRoute
+  '/store/$key': typeof SessionLicensedStoreKeyRoute
   '/bots': typeof SessionLicensedBotsIndexRoute
+  '/store': typeof SessionLicensedStoreIndexRoute
   '/admin/nodes': typeof SessionLicensedAdminAdminNodesRoute
+  '/admin/runtimes': typeof SessionLicensedAdminAdminRuntimesRoute
+  '/admin/submissions': typeof SessionLicensedAdminAdminSubmissionsRoute
   '/admin/users': typeof SessionLicensedAdminAdminUsersRoute
   '/bots/$botId/console': typeof SessionLicensedBotsBotIdConsoleRoute
+  '/bots/$botId/plugins': typeof SessionLicensedBotsBotIdPluginsRoute
   '/bots/$botId/settings': typeof SessionLicensedBotsBotIdSettingsRoute
   '/bots/$botId': typeof SessionLicensedBotsBotIdIndexRoute
 }
@@ -132,12 +185,18 @@ export interface FileRoutesById {
   '/_session/_licensed': typeof SessionLicensedRouteWithChildren
   '/_session/_licensed/_admin': typeof SessionLicensedAdminRouteWithChildren
   '/_session/_licensed/account': typeof SessionLicensedAccountRoute
+  '/_session/_licensed/publishing': typeof SessionLicensedPublishingRoute
   '/_session/_licensed/bots/$botId': typeof SessionLicensedBotsBotIdRouteWithChildren
   '/_session/_licensed/bots/new': typeof SessionLicensedBotsNewRoute
+  '/_session/_licensed/store/$key': typeof SessionLicensedStoreKeyRoute
   '/_session/_licensed/bots/': typeof SessionLicensedBotsIndexRoute
+  '/_session/_licensed/store/': typeof SessionLicensedStoreIndexRoute
   '/_session/_licensed/_admin/admin/nodes': typeof SessionLicensedAdminAdminNodesRoute
+  '/_session/_licensed/_admin/admin/runtimes': typeof SessionLicensedAdminAdminRuntimesRoute
+  '/_session/_licensed/_admin/admin/submissions': typeof SessionLicensedAdminAdminSubmissionsRoute
   '/_session/_licensed/_admin/admin/users': typeof SessionLicensedAdminAdminUsersRoute
   '/_session/_licensed/bots/$botId/console': typeof SessionLicensedBotsBotIdConsoleRoute
+  '/_session/_licensed/bots/$botId/plugins': typeof SessionLicensedBotsBotIdPluginsRoute
   '/_session/_licensed/bots/$botId/settings': typeof SessionLicensedBotsBotIdSettingsRoute
   '/_session/_licensed/bots/$botId/': typeof SessionLicensedBotsBotIdIndexRoute
 }
@@ -147,12 +206,18 @@ export interface FileRouteTypes {
     | '/'
     | '/login'
     | '/account'
+    | '/publishing'
     | '/bots/$botId'
     | '/bots/new'
+    | '/store/$key'
     | '/bots/'
+    | '/store/'
     | '/admin/nodes'
+    | '/admin/runtimes'
+    | '/admin/submissions'
     | '/admin/users'
     | '/bots/$botId/console'
+    | '/bots/$botId/plugins'
     | '/bots/$botId/settings'
     | '/bots/$botId/'
   fileRoutesByTo: FileRoutesByTo
@@ -160,11 +225,17 @@ export interface FileRouteTypes {
     | '/'
     | '/login'
     | '/account'
+    | '/publishing'
     | '/bots/new'
+    | '/store/$key'
     | '/bots'
+    | '/store'
     | '/admin/nodes'
+    | '/admin/runtimes'
+    | '/admin/submissions'
     | '/admin/users'
     | '/bots/$botId/console'
+    | '/bots/$botId/plugins'
     | '/bots/$botId/settings'
     | '/bots/$botId'
   id:
@@ -175,12 +246,18 @@ export interface FileRouteTypes {
     | '/_session/_licensed'
     | '/_session/_licensed/_admin'
     | '/_session/_licensed/account'
+    | '/_session/_licensed/publishing'
     | '/_session/_licensed/bots/$botId'
     | '/_session/_licensed/bots/new'
+    | '/_session/_licensed/store/$key'
     | '/_session/_licensed/bots/'
+    | '/_session/_licensed/store/'
     | '/_session/_licensed/_admin/admin/nodes'
+    | '/_session/_licensed/_admin/admin/runtimes'
+    | '/_session/_licensed/_admin/admin/submissions'
     | '/_session/_licensed/_admin/admin/users'
     | '/_session/_licensed/bots/$botId/console'
+    | '/_session/_licensed/bots/$botId/plugins'
     | '/_session/_licensed/bots/$botId/settings'
     | '/_session/_licensed/bots/$botId/'
   fileRoutesById: FileRoutesById
@@ -235,6 +312,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof SessionLicensedAccountRouteImport
       parentRoute: typeof SessionLicensedRoute
     }
+    '/_session/_licensed/publishing': {
+      id: '/_session/_licensed/publishing'
+      path: '/publishing'
+      fullPath: '/publishing'
+      preLoaderRoute: typeof SessionLicensedPublishingRouteImport
+      parentRoute: typeof SessionLicensedRoute
+    }
     '/_session/_licensed/bots/': {
       id: '/_session/_licensed/bots/'
       path: '/bots'
@@ -256,11 +340,39 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof SessionLicensedBotsNewRouteImport
       parentRoute: typeof SessionLicensedRoute
     }
+    '/_session/_licensed/store/': {
+      id: '/_session/_licensed/store/'
+      path: '/store'
+      fullPath: '/store/'
+      preLoaderRoute: typeof SessionLicensedStoreIndexRouteImport
+      parentRoute: typeof SessionLicensedRoute
+    }
+    '/_session/_licensed/store/$key': {
+      id: '/_session/_licensed/store/$key'
+      path: '/store/$key'
+      fullPath: '/store/$key'
+      preLoaderRoute: typeof SessionLicensedStoreKeyRouteImport
+      parentRoute: typeof SessionLicensedRoute
+    }
     '/_session/_licensed/_admin/admin/nodes': {
       id: '/_session/_licensed/_admin/admin/nodes'
       path: '/admin/nodes'
       fullPath: '/admin/nodes'
       preLoaderRoute: typeof SessionLicensedAdminAdminNodesRouteImport
+      parentRoute: typeof SessionLicensedAdminRoute
+    }
+    '/_session/_licensed/_admin/admin/runtimes': {
+      id: '/_session/_licensed/_admin/admin/runtimes'
+      path: '/admin/runtimes'
+      fullPath: '/admin/runtimes'
+      preLoaderRoute: typeof SessionLicensedAdminAdminRuntimesRouteImport
+      parentRoute: typeof SessionLicensedAdminRoute
+    }
+    '/_session/_licensed/_admin/admin/submissions': {
+      id: '/_session/_licensed/_admin/admin/submissions'
+      path: '/admin/submissions'
+      fullPath: '/admin/submissions'
+      preLoaderRoute: typeof SessionLicensedAdminAdminSubmissionsRouteImport
       parentRoute: typeof SessionLicensedAdminRoute
     }
     '/_session/_licensed/_admin/admin/users': {
@@ -284,6 +396,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof SessionLicensedBotsBotIdConsoleRouteImport
       parentRoute: typeof SessionLicensedBotsBotIdRoute
     }
+    '/_session/_licensed/bots/$botId/plugins': {
+      id: '/_session/_licensed/bots/$botId/plugins'
+      path: '/plugins'
+      fullPath: '/bots/$botId/plugins'
+      preLoaderRoute: typeof SessionLicensedBotsBotIdPluginsRouteImport
+      parentRoute: typeof SessionLicensedBotsBotIdRoute
+    }
     '/_session/_licensed/bots/$botId/settings': {
       id: '/_session/_licensed/bots/$botId/settings'
       path: '/settings'
@@ -296,11 +415,17 @@ declare module '@tanstack/react-router' {
 
 interface SessionLicensedAdminRouteChildren {
   SessionLicensedAdminAdminNodesRoute: typeof SessionLicensedAdminAdminNodesRoute
+  SessionLicensedAdminAdminRuntimesRoute: typeof SessionLicensedAdminAdminRuntimesRoute
+  SessionLicensedAdminAdminSubmissionsRoute: typeof SessionLicensedAdminAdminSubmissionsRoute
   SessionLicensedAdminAdminUsersRoute: typeof SessionLicensedAdminAdminUsersRoute
 }
 
 const SessionLicensedAdminRouteChildren: SessionLicensedAdminRouteChildren = {
   SessionLicensedAdminAdminNodesRoute: SessionLicensedAdminAdminNodesRoute,
+  SessionLicensedAdminAdminRuntimesRoute:
+    SessionLicensedAdminAdminRuntimesRoute,
+  SessionLicensedAdminAdminSubmissionsRoute:
+    SessionLicensedAdminAdminSubmissionsRoute,
   SessionLicensedAdminAdminUsersRoute: SessionLicensedAdminAdminUsersRoute,
 }
 
@@ -309,6 +434,7 @@ const SessionLicensedAdminRouteWithChildren =
 
 interface SessionLicensedBotsBotIdRouteChildren {
   SessionLicensedBotsBotIdConsoleRoute: typeof SessionLicensedBotsBotIdConsoleRoute
+  SessionLicensedBotsBotIdPluginsRoute: typeof SessionLicensedBotsBotIdPluginsRoute
   SessionLicensedBotsBotIdSettingsRoute: typeof SessionLicensedBotsBotIdSettingsRoute
   SessionLicensedBotsBotIdIndexRoute: typeof SessionLicensedBotsBotIdIndexRoute
 }
@@ -316,6 +442,7 @@ interface SessionLicensedBotsBotIdRouteChildren {
 const SessionLicensedBotsBotIdRouteChildren: SessionLicensedBotsBotIdRouteChildren =
   {
     SessionLicensedBotsBotIdConsoleRoute: SessionLicensedBotsBotIdConsoleRoute,
+    SessionLicensedBotsBotIdPluginsRoute: SessionLicensedBotsBotIdPluginsRoute,
     SessionLicensedBotsBotIdSettingsRoute:
       SessionLicensedBotsBotIdSettingsRoute,
     SessionLicensedBotsBotIdIndexRoute: SessionLicensedBotsBotIdIndexRoute,
@@ -329,17 +456,23 @@ const SessionLicensedBotsBotIdRouteWithChildren =
 interface SessionLicensedRouteChildren {
   SessionLicensedAdminRoute: typeof SessionLicensedAdminRouteWithChildren
   SessionLicensedAccountRoute: typeof SessionLicensedAccountRoute
+  SessionLicensedPublishingRoute: typeof SessionLicensedPublishingRoute
   SessionLicensedBotsBotIdRoute: typeof SessionLicensedBotsBotIdRouteWithChildren
   SessionLicensedBotsNewRoute: typeof SessionLicensedBotsNewRoute
+  SessionLicensedStoreKeyRoute: typeof SessionLicensedStoreKeyRoute
   SessionLicensedBotsIndexRoute: typeof SessionLicensedBotsIndexRoute
+  SessionLicensedStoreIndexRoute: typeof SessionLicensedStoreIndexRoute
 }
 
 const SessionLicensedRouteChildren: SessionLicensedRouteChildren = {
   SessionLicensedAdminRoute: SessionLicensedAdminRouteWithChildren,
   SessionLicensedAccountRoute: SessionLicensedAccountRoute,
+  SessionLicensedPublishingRoute: SessionLicensedPublishingRoute,
   SessionLicensedBotsBotIdRoute: SessionLicensedBotsBotIdRouteWithChildren,
   SessionLicensedBotsNewRoute: SessionLicensedBotsNewRoute,
+  SessionLicensedStoreKeyRoute: SessionLicensedStoreKeyRoute,
   SessionLicensedBotsIndexRoute: SessionLicensedBotsIndexRoute,
+  SessionLicensedStoreIndexRoute: SessionLicensedStoreIndexRoute,
 }
 
 const SessionLicensedRouteWithChildren = SessionLicensedRoute._addFileChildren(

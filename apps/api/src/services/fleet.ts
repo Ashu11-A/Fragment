@@ -1,18 +1,24 @@
 import { EventEmitter } from 'node:events'
 import type { Ready, Settings } from '@fragment/protocol/bot'
 import { pluginKey, type InstanceSpec } from '@fragment/protocol/daemon'
+import { manifest } from '@fragment/protocol/manifest'
 import { TRPCError } from '@trpc/server'
 import { In, IsNull, Not, type EntityManager, type FindOptionsWhere } from 'typeorm'
 import { config } from '../config'
+import { dataSource } from '../database/datasource'
 import { Activity } from '../database/entity/Activity'
 import { Bot } from '../database/entity/Bot'
+import { BotPlugin } from '../database/entity/BotPlugin'
 import { Node } from '../database/entity/Node'
+import { Runtime } from '../database/entity/Runtime'
 import { Setting } from '../database/entity/Setting'
 import type { ActivityRecord, BotLink, FleetEvents, InstanceLog, InstanceStats, InstanceStatus, NodeLink } from '../types/gateway'
 import { vault } from './vault'
 
 /** Same limit that the bot applies to its own records. A reason in `ready` comes without one. */
 const MAX_MESSAGE_LENGTH = 2000
+/** The node gives up after 30 s, and it inspects one file at a time. */
+const INSPECTION_LIMIT_MS = 60_000
 
 /** Nodes and bots connected now, and the only way to a daemon. */
 class Fleet {
@@ -62,10 +68,38 @@ class Fleet {
 		throw new TRPCError({ code: 'PRECONDITION_FAILED', message: 'Nenhum node tem espaço para este bot agora. Tente de novo mais tarde.' })
 	}
 
+	/** Connected node that will inspect a file. One in maintenance serves when there is no other. */
+	async chooseInspector() {
+		const node = await Node.findOne({ where: { id: In([...this.nodes.keys()]) }, order: { maintenance: 'ASC' } })
+		if (node) return node.id
+		throw new TRPCError({ code: 'PRECONDITION_FAILED', message: 'Nenhum node está conectado para inspecionar o arquivo. Tente de novo mais tarde.' })
+	}
+
+	/** Manifest that a node reads from a plugin file, with the promoted bot version. */
+	async inspect(nodeId: number, sha256: string) {
+		const { image } = await Runtime.findOneByOrFail({ promoted: true })
+		const url = fileUrl(sha256)
+		const { promise, resolve, reject } = Promise.withResolvers<unknown>()
+		const fail = (reason: string) => reject(new TRPCError({ code: 'UNPROCESSABLE_CONTENT', message: `A inspeção do arquivo falhou: ${reason}` }))
+		const limit = setTimeout(() => fail('o node não respondeu a tempo. Tente de novo.'), INSPECTION_LIMIT_MS)
+		const end = () => fail('a conexão com o node terminou. Tente de novo.')
+		const link = this.nodes.get(nodeId)
+		if (link) link.request({ method: 'plugin.inspect', params: { image, url, sha256 } }, async (error, result) => error ? fail(error.message) : resolve(result), end)
+		else end()
+		try {
+			const { data } = manifest.safeParse(await promise)
+			if (data) return data
+			throw new TRPCError({ code: 'UNPROCESSABLE_CONTENT', message: 'O manifesto do arquivo não segue o formato de um plugin.' })
+		} finally {
+			clearTimeout(limit)
+		}
+	}
+
 	/** What a node has to run, for its `hello`. */
 	async instances(nodeId: number) {
 		const bots = await Bot.find({ where: { nodeId }, relations: { user: { plan: true } } })
-		return bots.map(bot => this.spec(bot))
+		const runtime = await Runtime.findOneByOrFail({ promoted: true })
+		return Promise.all(bots.map(bot => this.spec(bot, runtime)))
 	}
 
 	/** Saves a change that reaches the daemon and sends the new generation of each bot. */
@@ -81,7 +115,9 @@ class Fleet {
 			// Deleted while this waited for its turn.
 			if (!bot) return
 			const { nodeId, generation } = bot
-			this.nodes.get(nodeId)?.request({ method: 'instance.apply', params: this.spec(bot) }, async error => {
+			const runtime = await Runtime.findOneByOrFail({ promoted: true })
+			const params = await this.spec(bot, runtime)
+			this.nodes.get(nodeId)?.request({ method: 'instance.apply', params }, async error => {
 				if (error) await this.receiveStatus(nodeId, { botId, generation, state: 'failed', reason: error.message })
 			})
 		})
@@ -148,6 +184,7 @@ class Fleet {
 		const { botId, generation, state, reason } = status
 		const { affected } = await Bot.update({ id: botId, nodeId, generation, deletedAt: IsNull() }, { status: state, statusReason: reason })
 		if (!affected) return
+		if (state === 'failed') await this.restorePlugins(botId, generation, reason)
 		this.statuses.set(botId, status)
 		this.events.emit('status', status)
 		await this.confirm(botId)
@@ -189,7 +226,7 @@ class Fleet {
 		})
 	}
 
-	/** Tells the node that the current generation works, which ends its wait to go back to the previous one. */
+	/** Saves that the current generation works and tells the node, which ends its wait to go back to the previous one. */
 	private async confirm(botId: number) {
 		const bot = await Bot.findOneBy({ id: botId })
 		const status = this.statuses.get(botId)
@@ -197,7 +234,42 @@ class Fleet {
 		// The node stops the old container before it reports `starting`. Until then, the connected bot is the previous generation.
 		const isStarted = status?.generation === bot?.generation && (status?.state === 'starting' || status?.state === 'running')
 		if (!bot || !isStarted || !report || report.failures.length) return
-		this.nodes.get(bot.nodeId)?.send({ type: 'event', name: 'instance.ready', data: { botId, generation: bot.generation } })
+		const { nodeId, generation } = bot
+		await this.editChanges(botId, generation, async (manager, changes) => {
+			for (const { id, releaseId } of changes) await manager.update(BotPlugin, id, { confirmedReleaseId: releaseId, failure: null })
+		})
+		this.nodes.get(nodeId)?.send({ type: 'event', name: 'instance.ready', data: { botId, generation } })
+	}
+
+	/** Goes back to the versions that last worked, as the node did, so that the next generation carries them. A plugin that never worked leaves the bot. */
+	private async restorePlugins(botId: number, generation: number, reason: string | null) {
+		const removed: BotPlugin[] = []
+		await this.editChanges(botId, generation, async (manager, changes) => {
+			for (const change of changes) {
+				// The reason of the plugin itself says more than the one of the node.
+				change.failure ??= reason
+				if (change.confirmedReleaseId) {
+					await manager.update(BotPlugin, change.id, { releaseId: change.confirmedReleaseId, failure: change.failure })
+				} else {
+					await manager.delete(BotPlugin, change.id)
+					removed.push(change)
+				}
+			}
+		})
+		const at = new Date().toISOString()
+		for (const { plugin, failure } of removed) {
+			await this.record(botId, { at, level: 'error', plugin: plugin.key, message: `A instalação falhou e o plugin saiu do bot: ${failure}` })
+		}
+	}
+
+	/** Edits the plugins changed since the last generation that worked, unless a newer generation replaced this one. */
+	private async editChanges(botId: number, generation: number, edit: (manager: EntityManager, changes: BotPlugin[]) => Promise<void>) {
+		await dataSource.transaction('READ COMMITTED', async manager => {
+			// The lock keeps the generation until the end of the edition.
+			if (!await manager.findOne(Bot, { where: { id: botId, generation }, lock: { mode: 'pessimistic_write' } })) return
+			const plugins = await manager.find(BotPlugin, { where: { botId }, relations: { plugin: true } })
+			await edit(manager, plugins.filter(({ releaseId, confirmedReleaseId }) => releaseId !== confirmedReleaseId))
+		})
 	}
 
 	private async recordFailures(botId: number, failures: Ready['data']['failures']) {
@@ -205,6 +277,12 @@ class Fleet {
 		const summary = JSON.stringify([generation, failures])
 		if (this.failures.get(botId) === summary) return
 		this.failures.set(botId, summary)
+		await this.editChanges(botId, generation, async (manager, changes) => {
+			for (const { id, plugin: { key } } of changes) {
+				const failure = failures.find(({ plugin }) => plugin === key)
+				if (failure) await manager.update(BotPlugin, id, { failure: failure.reason.slice(0, MAX_MESSAGE_LENGTH) })
+			}
+		})
 		const at = new Date().toISOString()
 		for (const { plugin, reason } of failures) {
 			// Without a valid manifest, `plugin` is the name of the file.
@@ -213,18 +291,24 @@ class Fleet {
 		}
 	}
 
-	private spec({ id, generation, enabled, credentialVersion, user: { plan } }: Bot): InstanceSpec {
+	private async spec({ id, generation, enabled, credentialVersion, user: { plan } }: Bot, { image }: Runtime): Promise<InstanceSpec> {
+		const plugins = await BotPlugin.find({ where: { botId: id }, relations: { plugin: true, release: true } })
 		return {
 			botId: id,
 			generation,
 			state: enabled ? 'running' : 'stopped',
-			image: config.botImage,
+			image,
 			memoryMb: plan.memoryMb,
 			cpu: plan.cpu,
 			credential: vault.credential(id, credentialVersion),
-			plugins: [],
+			plugins: plugins.map(({ plugin: { key }, release: { version, sha256, signature } }) => ({ key, version, sha256, signature: signature!, url: fileUrl(sha256) })),
 		}
 	}
+}
+
+/** Absolute, so that the node sends its token: it does only to the origin of the API. */
+function fileUrl(sha256: string) {
+	return new URL(`/files/${sha256}`, config.publicUrl).href
 }
 
 export const fleet = new Fleet()

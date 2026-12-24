@@ -1,16 +1,20 @@
 import { Link, linkOptions } from '@tanstack/react-router'
-import { Bot, CircleUser, Server, Users } from 'lucide-react'
+import { Bot, CircleUser, ClipboardCheck, Container, Server, Store, Upload, Users } from 'lucide-react'
 import { Avatar } from '../../shared/ui/Avatar'
 import { useAccount } from '../auth/useAccount'
 
 const personal = [
 	{ link: linkOptions({ to: '/bots' }), label: 'Bots', Icon: Bot },
+	{ link: linkOptions({ to: '/store' }), label: 'Loja', Icon: Store },
+	{ link: linkOptions({ to: '/publishing' }), label: 'Publicação', Icon: Upload },
 	{ link: linkOptions({ to: '/account' }), label: 'Conta', Icon: CircleUser },
 ]
 
 const administration = [
 	{ link: linkOptions({ to: '/admin/nodes' }), label: 'Nodes', Icon: Server },
 	{ link: linkOptions({ to: '/admin/users' }), label: 'Usuários', Icon: Users },
+	{ link: linkOptions({ to: '/admin/submissions' }), label: 'Análise de plugins', Icon: ClipboardCheck },
+	{ link: linkOptions({ to: '/admin/runtimes' }), label: 'Versões do bot', Icon: Container },
 ]
 
 /** Content of the sidebar and of the drawer of narrow screens. */

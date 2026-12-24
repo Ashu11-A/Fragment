@@ -18,15 +18,15 @@ const publicKey = Buffer.from(createPublicKey(config.signingKey).export({ format
 export class DaemonConnection extends Connection<DaemonToApi, ApiToDaemon> implements NodeLink {
 	private nodeId!: number
 	private requests = 0
-	private readonly waiting = new Map<string, Answered>()
+	private readonly waiting = new Map<string, { answered: Answered, ended?: () => void }>()
 
 	constructor(socket: WebSocket, log: FastifyBaseLogger) {
 		super(socket, daemonToApi, log)
 	}
 
-	request(command: NodeCommand, answered: Answered) {
+	request(command: NodeCommand, answered: Answered, ended?: () => void) {
 		const id = String(++this.requests)
-		this.waiting.set(id, answered)
+		this.waiting.set(id, { answered, ended })
 		this.send({ type: 'request', id, ...command })
 	}
 
@@ -43,6 +43,7 @@ export class DaemonConnection extends Connection<DaemonToApi, ApiToDaemon> imple
 
 	protected unregister() {
 		fleet.disconnectNode(this.nodeId, this)
+		for (const { ended } of this.waiting.values()) ended?.()
 	}
 
 	protected async welcome(): Promise<HelloResult> {
@@ -60,10 +61,10 @@ export class DaemonConnection extends Connection<DaemonToApi, ApiToDaemon> imple
 	}
 
 	private async answer(message: Extract<DaemonToApi, { type: 'response' }>) {
-		const answered = this.waiting.get(message.id)
+		const request = this.waiting.get(message.id)
 		this.waiting.delete(message.id)
 		const error = 'error' in message ? message.error : null
 		if (error) this.log.warn({ nodeId: this.nodeId, code: error.code }, error.message)
-		await answered?.(error)
+		await request?.answered(error, 'result' in message ? message.result : undefined)
 	}
 }

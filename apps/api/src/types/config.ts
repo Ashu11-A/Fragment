@@ -31,4 +31,6 @@ export interface Config {
 	adminDiscordId: string
 	/** Folder with the built dashboard. */
 	dashboardPath: string
+	/** Folder with the plugin files, each named by its `sha256`. */
+	filesPath: string
 }

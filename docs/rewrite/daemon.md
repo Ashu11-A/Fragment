@@ -45,7 +45,7 @@ apps/daemon/src/
 | Rede | sub-rede `/28` em `198.18.0.0/15`; as faixas padrão do Docker acabam em cerca de 31 redes |
 | Reinício | `on-failure`, até 5 tentativas; depois, estado `failed` no painel |
 
-**Estado local:** `/var/lib/fragment/daemon.db` guarda a última `InstanceSpec` de cada bot. Assim, os bots voltam após uma queda de energia, desde que a API responda. Reiniciar o daemon **não** reinicia bots saudáveis.
+**Estado local:** `/var/lib/fragment/daemon.db` guarda, de cada bot, a última `InstanceSpec`, a do último container criado e a da geração para a qual ele volta se a nova falhar. Assim, os bots voltam após uma queda de energia, desde que a API responda. Reiniciar o daemon **não** reinicia bots saudáveis.
 
 **Credencial do node:** guardada em `/etc/fragment/daemon.toml` com permissão 0600 e enviada só no cabeçalho ou no `hello`. Hoje também vai na URL (`daemon/src/config.rs:42`).
 

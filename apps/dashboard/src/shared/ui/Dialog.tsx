@@ -37,7 +37,7 @@ export function Dialog({ title, onClose, side = 'center', children }: DialogProp
 			)}
 		>
 			<div className="mb-4 flex items-center justify-between gap-3">
-				<h2 id={titleId} className="text-lg font-semibold">{title}</h2>
+				<h2 id={titleId} className="min-w-0 text-lg font-semibold wrap-anywhere">{title}</h2>
 				<Button variant="ghost" size="icon" aria-label="Fechar" onClick={onClose}>
 					<X className="size-4" aria-hidden />
 				</Button>

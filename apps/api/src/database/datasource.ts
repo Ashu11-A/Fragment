@@ -3,14 +3,21 @@ import { DataSource } from 'typeorm'
 import { config } from '../config'
 import { Activity } from './entity/Activity'
 import { Bot } from './entity/Bot'
+import { BotPlugin } from './entity/BotPlugin'
+import { File } from './entity/File'
 import { Identity } from './entity/Identity'
+import { Key } from './entity/Key'
 import { Node } from './entity/Node'
 import { Plan } from './entity/Plan'
+import { Plugin } from './entity/Plugin'
+import { PluginRelease } from './entity/PluginRelease'
+import { Runtime } from './entity/Runtime'
 import { Session } from './entity/Session'
 import { Setting } from './entity/Setting'
 import { User } from './entity/User'
+import { Distribution1766534400000 } from './migration/Distribution'
 import { Initial1766448000000 } from './migration/Initial'
-import { seedPlans } from './seeder'
+import { seedPlans, seedRuntime } from './seeder'
 
 /** `timezone` only tells mysql2 how to convert dates. The dates that the database itself writes follow the session. */
 function createUtcPool(options: PoolOptions) {
@@ -26,14 +33,15 @@ export const dataSource = new DataSource({
 	driver: { createPool: createUtcPool },
 	url: config.databaseUrl,
 	timezone: 'Z',
-	entities: [Activity, Bot, Identity, Node, Plan, Session, Setting, User],
-	migrations: [Initial1766448000000],
+	entities: [Activity, Bot, BotPlugin, File, Identity, Key, Node, Plan, Plugin, PluginRelease, Runtime, Session, Setting, User],
+	migrations: [Initial1766448000000, Distribution1766534400000],
 	migrationsRun: true,
 	synchronize: false,
 })
 
-/** Connects, applies the pending migrations and writes the plans. */
+/** Connects, applies the pending migrations and writes the plans and the first bot version. */
 export async function openDatabase() {
 	await dataSource.initialize()
 	await seedPlans()
+	await seedRuntime()
 }

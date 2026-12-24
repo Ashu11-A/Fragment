@@ -1,5 +1,5 @@
-import { clsx } from 'clsx'
 import type { Outputs } from '../../shared/api'
+import { Badge } from '../../shared/ui/Badge'
 
 type State = Pick<Outputs['bots']['get'], 'enabled' | 'status' | 'online'>
 
@@ -17,11 +17,5 @@ function describe({ enabled, status, online }: State) {
 }
 
 export function StateBadge({ state }: { state: State }) {
-	const { label, dot } = describe(state)
-	return (
-		<span className="inline-flex shrink-0 items-center gap-2 text-sm font-medium">
-			<span className={clsx('size-2 rounded-full', dot)} aria-hidden />
-			{label}
-		</span>
-	)
+	return <Badge {...describe(state)} />
 }

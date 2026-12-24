@@ -16,13 +16,14 @@ export type ActivityRecord = Extract<BotToApi, { name: 'activity' }>['data']
 type CommandOf<Message> = Message extends { method: unknown, params: unknown } ? Pick<Message, 'method' | 'params'> : never
 /** A request to a node, without the id that the connection gives. */
 export type NodeCommand = CommandOf<ApiToDaemon>
-/** Receives the error of the node, or null on success. Not called when the connection ends first. */
-export type Answered = (error: ProtocolError | null) => Promise<void>
+/** Receives the error of the node, or null and the result on success. Not called when the connection ends first. */
+export type Answered = (error: ProtocolError | null, result?: unknown) => Promise<void>
 
 /** Connection of a node, as the `Fleet` sees it. */
 export interface NodeLink {
 	send(message: ApiToDaemon): void
-	request(command: NodeCommand, answered: Answered): void
+	/** `ended` is called instead of `answered` when the connection ends first. */
+	request(command: NodeCommand, answered: Answered, ended?: () => void): void
 	terminate(): void
 }
 

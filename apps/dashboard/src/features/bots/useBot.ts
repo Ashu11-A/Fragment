@@ -28,7 +28,8 @@ export function useBotVariable(id: number) {
 	return useMutation(api.bots.setVariable.mutationOptions({ onSuccess: () => refresh(id) }))
 }
 
-const refresh = (id: number) => Promise.all([
+/** After any change in the bot. */
+export const refresh = (id: number) => Promise.all([
 	queryClient.invalidateQueries(api.bots.get.queryFilter({ id })),
 	queryClient.invalidateQueries(api.bots.list.queryFilter()),
 ])

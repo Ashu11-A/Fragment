@@ -5,7 +5,7 @@ import type { FastifyInstance } from 'fastify'
 import { config } from './config'
 
 /** First folder of the addresses that are never a screen. `assets` is where Vite writes the built files. */
-const reserved = new Set(['trpc', 'auth', 'gateway', 'assets'])
+const reserved = new Set(['trpc', 'auth', 'gateway', 'publish', 'files', 'assets'])
 
 /** The built dashboard. The list of files is read at the start: a new build needs a restart. */
 export async function dashboard(app: FastifyInstance) {

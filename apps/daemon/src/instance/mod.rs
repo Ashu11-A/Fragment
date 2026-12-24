@@ -1,7 +1,7 @@
 mod monitor;
 
 use std::{
-	collections::HashMap,
+	collections::{HashMap, HashSet},
 	convert::Infallible,
 	num::NonZeroU64,
 	sync::{Arc, Mutex, MutexGuard, PoisonError},
@@ -185,7 +185,8 @@ impl Instances {
 
 	async fn revive(self: Arc<Self>, spec: InstanceSpec) -> Result<()> {
 		let current = self.docker.find(spec.bot_id).await?;
-		if let Some(reason) = self.failure(&spec, current.as_ref()).await? {
+		let failure = lock(&self.store).failure(&spec)?;
+		if let Some(reason) = failure {
 			return self.fall_back(&spec, reason).await;
 		}
 		if spec.state == InstanceSpecState::Stopped {
@@ -263,16 +264,23 @@ impl Instances {
 		let bot = spec.bot_id;
 		let current = self.docker.find(bot).await?;
 		if spec.state == InstanceSpecState::Stopped {
+			if self.can_return(bot).await? && !self.is_settled(bot, current.as_ref())? {
+				// The database still has what a version that may be broken wrote.
+				self.docker.stop(bot).await?;
+				self.docker.restore(&self.last(&spec)?).await?;
+			}
 			// Without a container there is nothing to start by mistake; the data is in the volume.
 			// An interrupted update may have left only the previous one.
 			self.docker.remove(bot, false).await?;
+			lock(&self.store).stop(bot)?;
 			if current.is_some() {
 				info!("Bot {bot} parado");
 			}
 			self.report(&spec, InstanceStatusState::Stopped, None);
 			return Ok(());
 		}
-		if let Some(reason) = self.failure(&spec, current.as_ref()).await? {
+		let failure = lock(&self.store).failure(&spec)?;
+		if let Some(reason) = failure {
 			return self.fall_back(&spec, reason).await;
 		}
 		if let Some(container) = &current
@@ -284,20 +292,14 @@ impl Instances {
 			return Ok(());
 		}
 		self.report(&spec, InstanceStatusState::Pulling, None);
-		let public_keys = lock(&self.public_keys).clone();
-		let plugins = self.artifacts.install(&spec, &public_keys).await?;
-		self.docker.create(&spec, &plugins).await?;
-		if let Some(generation) = current.as_ref().and_then(|current| current.generation)
-			&& self.is_confirmed(bot, generation)?
-		{
+		if self.is_settled(bot, current.as_ref())? && self.docker.has_previous(bot).await? {
 			// The way back of a confirmed generation may have survived a Docker error, with old data.
-			self.docker.settle(&spec).await?;
+			self.docker.settle(&self.last(&spec)?).await?;
 		}
-		self.docker.stop(bot).await?;
-		// The API trusts this order: from here on, only the new generation can be connected.
-		self.report(&spec, InstanceStatusState::Starting, None);
-		if let Err(error) = self.docker.replace(&spec).await {
-			if current.is_none() {
+		let has_return = self.keep_return(&spec, current.as_ref()).await?;
+		if let Err(error) = self.launch(&spec, current.as_ref(), has_return).await {
+			// Before the first `hello` there are no public keys, and every plugin is refused.
+			if !has_return || lock(&self.public_keys).is_empty() {
 				return Err(error);
 			}
 			return self.fail(&spec, format!("{error:#}")).await;
@@ -306,6 +308,68 @@ impl Instances {
 		self.report(&spec, InstanceStatusState::Running, None);
 		self.watch(&spec);
 		Ok(())
+	}
+
+	/// Records the generation to return to if the one of `spec` fails, and answers whether there is
+	/// one. When the current one was still waiting for its confirmation, it stays the one before it.
+	async fn keep_return(&self, spec: &InstanceSpec, current: Option<&Container>) -> Result<bool> {
+		let bot = spec.bot_id;
+		if self.can_return(bot).await? {
+			return Ok(true);
+		}
+		let store = lock(&self.store);
+		let last = last_generation(&store, bot, current)?;
+		if let Some(generation) = last
+			&& (current.is_some() || store.is_confirmed(bot, generation)?)
+		{
+			store.keep(bot, generation)?;
+		}
+		// Without a container, the same version has nothing to be tried against.
+		Ok(current.is_some()
+			|| store
+				.fallback(bot)?
+				.is_some_and(|fallback| !runs_same(&fallback, spec)))
+	}
+
+	async fn launch(
+		&self,
+		spec: &InstanceSpec,
+		current: Option<&Container>,
+		has_return: bool,
+	) -> Result<()> {
+		self.create(spec).await?;
+		self.docker.stop(spec.bot_id).await?;
+		// The API trusts this order: from here on, only the new generation can be connected.
+		self.report(spec, InstanceStatusState::Starting, None);
+		self.replace(spec, current, has_return).await
+	}
+
+	/// Creates the container of a generation, still beside the current one and not started.
+	async fn create(&self, spec: &InstanceSpec) -> Result<()> {
+		let public_keys = lock(&self.public_keys).clone();
+		let plugins = self.artifacts.install(spec, &public_keys).await?;
+		self.docker.create(spec, &plugins).await
+	}
+
+	/// Starts the created generation in the place of the current one, after a copy of the database if
+	/// there is a generation to return to and no copy from before it.
+	async fn replace(
+		&self,
+		spec: &InstanceSpec,
+		current: Option<&Container>,
+		has_return: bool,
+	) -> Result<()> {
+		let bot = spec.bot_id;
+		let needs_copy = has_return && !self.can_return(bot).await?;
+		lock(&self.store).begin(spec)?;
+		if needs_copy {
+			self.docker.copy(spec).await?;
+			if current.is_some() {
+				self.docker.set_aside(bot).await?;
+			}
+			lock(&self.store).set_copied(bot, true)?;
+		}
+		self.docker.replace(bot).await
 	}
 
 	/// Judges a started generation when its time to be confirmed ends.
@@ -321,10 +385,11 @@ impl Instances {
 	}
 
 	async fn confirm(self: Arc<Self>, spec: InstanceSpec, generation: NonZeroU64) -> Result<()> {
-		if self.is_on_trial(&spec, generation).await? {
+		if self.is_waiting(&spec, generation).await? {
+			let has_copy = self.can_return(spec.bot_id).await?;
 			lock(&self.store).confirm(&spec)?;
 			// The bot is healthy: what is left behind goes in the next update.
-			if let Err(error) = self.docker.settle(&spec).await {
+			if has_copy && let Err(error) = self.docker.settle(&spec).await {
 				warn!("Bot {} manteve a versão anterior: {error:#}", spec.bot_id);
 			}
 			info!("Bot {} confirmado na geração {generation}", spec.bot_id);
@@ -344,15 +409,25 @@ impl Instances {
 		self.fail(&spec, reason).await
 	}
 
-	/// Whether this generation is the current one, waits for its confirmation and has a previous one
-	/// to return to. The first one of a bot has none, and stays running even if it is not confirmed.
+	/// Whether this generation waits for its confirmation and has a previous one to return to. The
+	/// first one of a bot has none, and stays running even if it is not confirmed.
 	async fn is_on_trial(&self, spec: &InstanceSpec, generation: NonZeroU64) -> Result<bool> {
+		Ok(self.is_waiting(spec, generation).await? && self.can_return(spec.bot_id).await?)
+	}
+
+	/// Whether this generation is the current one and was not confirmed.
+	async fn is_waiting(&self, spec: &InstanceSpec, generation: NonZeroU64) -> Result<bool> {
 		let bot = spec.bot_id;
 		let container = self.docker.find(bot).await?;
 		Ok(spec.generation == generation
-			&& !self.is_confirmed(bot, generation)?
-			&& container.is_some_and(|container| container.generation == Some(generation))
-			&& self.docker.has_previous(bot).await?)
+			&& !lock(&self.store).is_confirmed(bot, generation)?
+			&& container.is_some_and(|container| container.generation == Some(generation)))
+	}
+
+	/// Whether the current generation has a copy of the database from before it. The container of the
+	/// previous generation proves it, and may have been removed by hand.
+	async fn can_return(&self, bot: NonZeroU64) -> Result<bool> {
+		Ok(lock(&self.store).is_copied(bot)? || self.docker.has_previous(bot).await?)
 	}
 
 	/// The failure is saved first, so that a daemon interrupted here continues the way back.
@@ -366,35 +441,63 @@ impl Instances {
 	/// its `ready` for the one of the new generation.
 	async fn fall_back(self: &Arc<Self>, spec: &InstanceSpec, reason: String) -> Result<()> {
 		self.report(spec, InstanceStatusState::Failed, Some(reason));
-		self.docker.roll_back(spec).await?;
+		self.roll_back(spec).await?;
 		self.clean(spec.bot_id).await;
 		Ok(())
 	}
 
-	fn is_confirmed(&self, bot: NonZeroU64, generation: NonZeroU64) -> Result<bool> {
-		lock(&self.store).is_confirmed(bot, generation)
-	}
-
-	/// Why the wanted generation gave its place to an older one. Without an older one to return to,
-	/// the wanted one is tried again.
-	async fn failure(
-		&self,
-		spec: &InstanceSpec,
-		current: Option<&Container>,
-	) -> Result<Option<String>> {
-		let is_older =
-			current.is_some_and(|container| container.generation != Some(spec.generation));
-		if !is_older && !self.docker.has_previous(spec.bot_id).await? {
-			return Ok(None);
+	/// Starts the previous generation with its data, in a new container if its own is gone. It can be
+	/// repeated after an interruption at any point.
+	async fn roll_back(&self, spec: &InstanceSpec) -> Result<()> {
+		let bot = spec.bot_id;
+		let has_copy = self.can_return(bot).await?;
+		if has_copy {
+			self.docker.restore(&self.last(spec)?).await?;
+			// Before the start: a later repetition would delete what the bot writes from then on.
+			lock(&self.store).set_copied(bot, false)?;
 		}
-		lock(&self.store).failure(spec)
+		if !self.docker.bring_back(bot).await? {
+			let fallback = lock(&self.store).fallback(bot)?;
+			let fallback = fallback.context(
+				"A versão anterior do bot não existe mais neste node. Reinicie o bot pelo painel",
+			)?;
+			self.create(&fallback).await?;
+			self.docker.replace(bot).await?;
+			info!("Bot {bot} recriado na geração {}", fallback.generation);
+		}
+		if has_copy {
+			self.docker.settle(&self.last(spec)?).await?;
+		}
+		Ok(())
 	}
 
-	/// Deletes the plugins that no container of the bot uses and the cached files that no bot wants.
+	/// Whether what is in the database comes from a confirmed generation, also when its container is
+	/// gone.
+	fn is_settled(&self, bot: NonZeroU64, current: Option<&Container>) -> Result<bool> {
+		let store = lock(&self.store);
+		match last_generation(&store, bot, current)? {
+			Some(generation) => store.is_confirmed(bot, generation),
+			None => Ok(false),
+		}
+	}
+
+	/// The spec of the last container created, whose image is in this node. The one of `spec` may
+	/// not be.
+	fn last(&self, spec: &InstanceSpec) -> Result<InstanceSpec> {
+		let started = lock(&self.store).started(spec.bot_id)?;
+		Ok(started.unwrap_or_else(|| spec.clone()))
+	}
+
+	/// Deletes the plugins and the cached files that no container and no generation to return to uses.
 	/// What stays after an error only takes space: the next clean-up deletes it.
 	async fn clean(self: &Arc<Self>, bot: NonZeroU64) {
 		let generations = self.docker.generations(bot).await;
-		if let Err(error) = generations.and_then(|used| self.artifacts.prune_plugins(bot, &used)) {
+		let pruning = generations.and_then(|mut used| {
+			let fallback = lock(&self.store).fallback(bot)?;
+			used.extend(fallback.map(|spec| spec.generation));
+			self.artifacts.prune_plugins(bot, &used)
+		});
+		if let Err(error) = pruning {
 			warn!("Os plugins antigos do bot {bot} não foram apagados: {error:#}");
 		}
 		let instances = self.clone();
@@ -403,29 +506,23 @@ impl Instances {
 			let _turn = instances.inspection.lock().await;
 			// Locked until the end: a spec that arrives now downloads its files after the deletion.
 			let store = lock(&instances.store);
-			let known = store.list();
-			if let Err(error) = known.and_then(|specs| instances.artifacts.prune_cache(&specs)) {
+			let used = store.in_use();
+			if let Err(error) = used.and_then(|specs| instances.artifacts.prune_cache(&specs)) {
 				warn!("Os arquivos sem uso do cache não foram apagados: {error:#}");
 			}
 		});
 	}
 
-	/// Describes a plugin file. The message does not say the image, so it is the one of the bots of
-	/// this node.
+	/// Describes a plugin file, read by the bot image of the message.
 	async fn inspect(&self, params: InspectParams) -> Result<Manifest> {
 		let _turn = self.inspection.lock().await;
-		let known = lock(&self.store).list()?;
-		let image = &known
-			.last()
-			.context(
-				"Este node ainda não tem nenhum bot, e por isso não tem a imagem que inspeciona plugins",
-			)?
-			.image;
 		let deadline = Instant::now() + INSPECTION;
 		let work = async {
 			let file =
 				timeout_at(deadline, self.artifacts.locate(&params.url, &params.sha256)).await??;
-			self.docker.inspect_plugin(image, &file, deadline).await
+			self.docker
+				.inspect_plugin(&params.image, &file, deadline)
+				.await
 		};
 		work.await.map_err(|error: anyhow::Error| {
 			if error.is::<Elapsed>() {
@@ -470,4 +567,26 @@ impl Instances {
 
 fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
 	mutex.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+/// The generation that wrote in the database last: the one of the container or, when it is gone, the
+/// last one started.
+fn last_generation(
+	store: &Store,
+	bot: NonZeroU64,
+	current: Option<&Container>,
+) -> Result<Option<NonZeroU64>> {
+	if let Some(container) = current {
+		return Ok(container.generation);
+	}
+	Ok(store.started(bot)?.map(|spec| spec.generation))
+}
+
+/// Whether two generations run the same image with the same plugin files, in any order.
+fn runs_same(one: &InstanceSpec, other: &InstanceSpec) -> bool {
+	let files = |spec: &InstanceSpec| -> HashSet<String> {
+		let plugins = spec.plugins.iter();
+		plugins.map(|plugin| plugin.sha256.to_string()).collect()
+	};
+	*one.image == *other.image && files(one) == files(other)
 }

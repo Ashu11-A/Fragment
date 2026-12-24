@@ -18,6 +18,7 @@ export default defineConfig({
 		alias: { '@root': fileURLToPath(new URL('../..', import.meta.url)) },
 	},
 	server: {
-		proxy: { '/trpc': api, '/auth': api },
+		// Matched by the start of the address: without the last slash, `/publish/` would take the `/publishing` screen.
+		proxy: { '/trpc': api, '/auth': api, '/publish/': api },
 	},
 })

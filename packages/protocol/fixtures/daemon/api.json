@@ -4,5 +4,5 @@
 	{ "type": "event", "name": "instance.ready", "data": { "botId": 7, "generation": 3 } },
 	{ "type": "response", "id": "h", "result": { "instances": [], "publicKeys": ["a2V5"] } },
 	{ "type": "response", "id": "h", "error": { "code": "unauthorized", "message": "Credencial recusada" } },
-	{ "type": "request", "id": "3", "method": "plugin.inspect", "params": { "url": "/api/daemon/plugins/9", "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa" } }
+	{ "type": "request", "id": "3", "method": "plugin.inspect", "params": { "image": "ghcr.io/ashu11-a/fragment-bot@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "url": "/api/daemon/plugins/9", "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa" } }
 ]

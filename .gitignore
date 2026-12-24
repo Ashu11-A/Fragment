@@ -5,3 +5,4 @@ target/
 *.log
 .env
 .env.local
+apps/api/files/

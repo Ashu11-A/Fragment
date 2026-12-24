@@ -1,11 +1,12 @@
 import { deepStrictEqual } from 'node:assert'
-import { generateKeyPairSync, randomBytes } from 'node:crypto'
+import { createHash, generateKeyPairSync, randomBytes } from 'node:crypto'
 import { closeSync, openSync } from 'node:fs'
-import { mkdtemp, rm } from 'node:fs/promises'
+import { cp, mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
+import { ready } from '@fragment/protocol/bot'
 import { $ } from 'bun'
-import { token, type Identify } from './discord'
+import { token, type Identify, type RecordedRequest } from './discord'
 
 type Service = 'discord' | 'google'
 type Account = { id: number, identities: { service: Service }[] }
@@ -19,6 +20,13 @@ const baseImage = `fragment-bot:cloud-${process.pid}`
 /** The names in Docker come from the id. A bot of another API on this machine, which starts at 1, must not have the same. */
 const botId = 1_000_000 + process.pid
 const instance = `fragment-bot-${botId}`
+/** Inside the image of this gate, where `docker logs` then shows the reports that the bot sends only to the API. */
+const reporter = `
+const { send } = WebSocket.prototype
+WebSocket.prototype.send = function (data) {
+	if (String(data).startsWith('{"type":"event","name":"ready"')) console.log(data)
+	return send.call(this, data)
+}`
 const person = { id: '100000000000000001', name: 'Gate', email: 'gate@example.com', verified: true }
 
 /** One browser: keeps the cookies and calls the API as the dashboard does. */
@@ -140,7 +148,13 @@ async function publishImage(discordApi: string, signal: AbortSignal) {
 	const address = await publishedAddress(registry, 5000)
 	await until(() => answers(`http://${address}/v2/`), signal)
 	const tag = `${address}/fragment-bot:cloud`
-	await $`docker build --tag ${tag} - < ${Buffer.from(`FROM ${baseImage}\nENV FRAGMENT_DISCORD_API=${discordApi}\n`)}`
+	const dockerfile = `FROM ${baseImage}
+ENV FRAGMENT_DISCORD_API=${discordApi} BUN_OPTIONS=--preload=/reporter.js
+COPY <<'END' /reporter.js
+${reporter}
+END
+`
+	await $`docker build --tag ${tag} - < ${Buffer.from(dockerfile)}`
 	try {
 		await $`docker push ${tag}`
 		return (await $`docker image inspect ${tag} --format ${'{{index .RepoDigests 0}}'}`.text()).trim()
@@ -170,6 +184,7 @@ async function startApi(host: string, settings: { DATABASE_URL: string, BOT_IMAG
 			GOOGLE_CLIENT_ID: 'gate-google',
 			GOOGLE_CLIENT_SECRET: randomBytes(16).toString('hex'),
 			ADMIN_DISCORD_ID: person.id,
+			FILES_PATH: join(temporary, 'files'),
 		},
 	})
 	await until(() => answers(url), signal)
@@ -235,12 +250,75 @@ async function leftovers() {
 	return lists.join('')
 }
 
+/** Changes one text of a file, which has to be there. */
+async function edit(path: string, before: string, after: string) {
+	const content = await Bun.file(path).text()
+	if (!content.includes(before)) throw new Error(`${path} não tem mais o texto ${before}`)
+	await Bun.write(path, content.replace(before, () => after))
+}
+
+/** Sends the plugin as its creator does, in the terminal. */
+async function publish(folder: string) {
+	const { exitCode, stdout, stderr } = await $`bun run fragment publish`.cwd(folder).nothrow().quiet()
+	return { exitCode, output: `${stdout}${stderr}` }
+}
+
+/** Publishes with the CLI and approves as the administrator. */
+async function release(browser: Browser, folder: string) {
+	const { exitCode, output } = await publish(folder)
+	if (exitCode) throw new Error(`fragment publish falhou: ${output}`)
+	const [submission] = await browser.query<{ id: number }[]>('submissions.list')
+	await browser.mutate('submissions.approve', { id: submission!.id })
+}
+
+/** Waits for the container whose `ready` report has only this version of `base`. */
+async function waitForPlugin(version: string, signal: AbortSignal) {
+	await until(async () => {
+		const logs = await $`docker logs ${instance}`.nothrow().quiet().text()
+		const line = logs.split('\n').findLast(line => line.startsWith('{"type":"event","name":"ready"'))
+		if (!line) return false
+		const { plugins, failures } = ready.parse(JSON.parse(line)).data
+		if (failures.length) throw new Error(`Plugin recusado pelo bot: ${JSON.stringify(failures)}`)
+		return Bun.deepEquals(plugins, [{ key: 'base', version }])
+	}, signal)
+}
+
+async function checkPing(discord: string, answer: string, signal: AbortSignal) {
+	const response = await fetch(new URL('/fake/interactions', discord), { method: 'POST', body: JSON.stringify({ kind: 'command', name: 'ping' }) })
+	const { id } = await response.json() as { id: string }
+	let reply: RecordedRequest | undefined
+	await until(async () => {
+		const requests = await fetch(new URL('/fake/requests', discord)).then(response => response.json()) as RecordedRequest[]
+		reply = requests.find(({ path }) => path.startsWith(`/interactions/${id}/`))
+		return reply !== undefined
+	}, signal)
+	const body = JSON.stringify(reply!.body)
+	if (!body.includes(answer)) throw new Error(`Resposta inesperada ao /ping: ${body}`)
+}
+
+/** Runs a query in the database of the bot, inside its container. */
+async function queryBot(sql: string) {
+	const script = 'console.log(JSON.stringify(new (require(\'bun:sqlite\').Database)(\'/data/bot.db\').query(process.argv[1]).all()))'
+	return $`docker exec ${instance} bun -e ${script} ${sql}`.json()
+}
+
+/** Only the node that has a bot with the file may download it. */
+async function checkDownload(browser: Browser, api: string, file: string, nodeToken: string) {
+	const sha256 = createHash('sha256').update(await Bun.file(file).bytes()).digest('hex')
+	const other = await browser.mutate<{ token: string }>('nodes.create', { name: 'Other' })
+	const [allowed, refused] = await Promise.all([nodeToken, other.token].map(async token => {
+		const { status } = await fetch(`${api}/files/${sha256}`, { headers: { authorization: `Bearer ${token}` } })
+		return status
+	}))
+	deepStrictEqual({ allowed, refused }, { allowed: 200, refused: 403 }, 'O download não depende do node que pede o arquivo.')
+}
+
 let image = ''
 try {
 	await $`cargo build --locked`.cwd(daemonFolder)
 	await $`docker build --tag ${baseImage} --file apps/bot/Dockerfile .`.cwd(root)
 
-	const signal = AbortSignal.any([interrupted.signal, AbortSignal.timeout(180_000)])
+	const signal = AbortSignal.any([interrupted.signal, AbortSignal.timeout(300_000)])
 	// Address of this machine for the containers, whatever the network of each one.
 	const host = (await $`docker network inspect bridge --format ${'{{(index .IPAM.Config 0).Gateway}}'}`.text()).trim()
 	const oauth = await serve('oauth', 'apps/api', 'test/oauth.ts', signal)
@@ -258,7 +336,8 @@ try {
 
 	const node = await browser.mutate<{ token: string }>('nodes.create', { name: 'Gate' })
 	const daemon = [join(daemonFolder, 'target/debug/fragment-daemon'), '--config-dir', join(temporary, 'config'), '--data-dir', join(temporary, 'data')]
-	await $`${daemon} configure --api ${api} --token ${node.token}`
+	// With `=`, because a token may start with a hyphen.
+	await $`${daemon} configure --api ${api} --token=${node.token}`
 	start('daemon', [...daemon, 'run'])
 	await until(async () => (await browser.query<{ online: boolean }[]>('nodes.list')).every(({ online }) => online), signal)
 
@@ -287,6 +366,40 @@ try {
 	deepStrictEqual(await containerId(), recreated, 'O daemon reiniciado trocou o container.')
 	console.log('O bot voltou com o daemon reiniciado.')
 
+	// A copy, because the key goes in its folder and its files change.
+	const plugin = join(temporary, 'base')
+	await cp(join(root, 'plugins/base'), plugin, { recursive: true })
+	const { key } = await browser.mutate<{ key: string }>('keys.create', { name: 'Gate', scope: 'plugins:publish' })
+	await Bun.write(join(plugin, '.env.local'), `FRAGMENT_KEY=${key}\nFRAGMENT_API_URL=${api}\n`)
+	await release(browser, plugin)
+	await browser.mutate('bots.installPlugin', { id: botId, plugin: 'base', version: '1.0.0', variables: {} })
+	await waitForPlugin('1.0.0', signal)
+	await browser.watch(isOnline, signal)
+	await checkPing(discord, 'Pong!', signal)
+	console.log('O plugin publicado pela CLI, aprovado e instalado respondeu ao /ping.')
+
+	await checkDownload(browser, api, join(plugin, 'dist/base.js'), node.token)
+	console.log('O segundo node não baixa o arquivo do plugin.')
+
+	await edit(join(plugin, 'src/commands/ping.ts'), 'Pong!', 'Pong 2!')
+	const repeated = await publish(plugin)
+	if (repeated.exitCode !== 1 || !repeated.output.includes('já foi aprovada e não pode mudar')) {
+		throw new Error(`A versão repetida não foi recusada: ${repeated.output}`)
+	}
+	console.log('A versão já aprovada não aceita outro conteúdo.')
+
+	// The bot writes the rows of its servers again at each start, so only another one proves that the data stayed.
+	const guildId = 'before-update'
+	await queryBot(`INSERT INTO base_guilds VALUES ('${guildId}')`)
+	await edit(join(plugin, 'package.json'), '"version": "1.0.0"', '"version": "1.1.0"')
+	await release(browser, plugin)
+	await browser.mutate('bots.updatePlugin', { id: botId, plugin: 'base', version: '1.1.0', variables: {} })
+	await waitForPlugin('1.1.0', signal)
+	await browser.watch(isOnline, signal)
+	await checkPing(discord, 'Pong 2!', signal)
+	deepStrictEqual(await queryBot(`SELECT guildId FROM base_guilds WHERE guildId = '${guildId}'`), [{ guildId }], 'A atualização perdeu os dados do bot.')
+	console.log('O plugin atualizado manteve os dados do bot.')
+
 	await browser.mutate('bots.delete', { id: botId })
 	await until(async () => !await leftovers(), signal)
 	console.log('O bot excluído não deixou container, rede nem volume.')
@@ -302,7 +415,9 @@ try {
 } finally {
 	// The daemon goes first: it would create again what is removed here.
 	for (const name of ['daemon', 'api', 'discord', 'oauth']) await stop(name)
-	const containers = [instance, `${instance}-next`, `${instance}-previous`, `${instance}-copy`, database, registry]
+	// The name is the same in every daemon of this machine, so the image tells which one is of this gate.
+	const inspection = image && await $`docker ps --all --quiet --filter name=fragment-inspection --filter ancestor=${image}`.nothrow().text()
+	const containers = [inspection.trim(), instance, `${instance}-next`, `${instance}-previous`, `${instance}-copy`, database, registry].filter(Boolean)
 	await $`docker rm --force --volumes ${containers}`.nothrow().quiet()
 	await $`docker network rm ${instance}`.nothrow().quiet()
 	await $`docker volume rm ${instance}`.nothrow().quiet()

@@ -5,3 +5,10 @@ export interface PluginPackage {
 	/** File whose default export is the plugin. */
 	module: string
 }
+
+/** Answer of the API to a plugin that it accepted for review. */
+export interface Submission {
+	key: string
+	version: string
+	status: 'pending' | 'approved' | 'refused' | 'withdrawn'
+}

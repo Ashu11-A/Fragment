@@ -1,8 +1,9 @@
-import { useId, useState } from 'react'
+import { useId } from 'react'
 import { errorMessage } from '../../shared/api'
 import { Button } from '../../shared/ui/Button'
 import { Field } from '../../shared/ui/Field'
 import { Notice } from '../../shared/ui/Notice'
+import { OneTimeText } from '../../shared/OneTimeText'
 import { useNodeCreation } from './useNodes'
 
 /** Part of the page and not a dialog, because a click outside a dialog would lose the token. */
@@ -33,37 +34,17 @@ export function NodeCreation({ onClose }: { onClose: () => void }) {
 }
 
 function Connection({ token, onClose }: { token: string, onClose: () => void }) {
-	const [copyResult, setCopyResult] = useState('')
-	const commandId = useId()
-	const hintId = useId()
-	// The API serves this page, so the address of both is the same.
-	const command = `fragment-daemon configure --api ${location.origin} --token ${token}`
-	const copy = () => navigator.clipboard.writeText(command).then(
-		() => setCopyResult('Copiado.'),
-		() => setCopyResult('O navegador não deixou copiar. Selecione o comando e copie.'),
-	)
 	return (
-		<>
-			<label htmlFor={commandId} className="mb-1.5 block text-sm font-medium">Comando para rodar no servidor</label>
-			<textarea
-				id={commandId}
-				readOnly
-				autoFocus
-				value={command}
-				aria-describedby={hintId}
-				className="field-sizing-content block w-full resize-none rounded-md border bg-input px-3 py-2 font-mono text-sm wrap-anywhere"
-				onFocus={event => event.currentTarget.select()}
-			/>
-			<div id={hintId} className="mt-3 max-w-prose space-y-2 text-sm text-muted-foreground">
-				<p>Depois, inicie o daemon com <code className="font-mono text-foreground">fragment-daemon run</code>. O node aparece online na lista em alguns segundos.</p>
-				<p>O token não aparece de novo. Se ele se perder, exclua este node e crie outro.</p>
-			</div>
-			<div className="mt-5 flex flex-wrap items-center gap-2">
-				{/* Browsers have no clipboard in pages opened by http, except in this machine. */}
-				{isSecureContext && <Button onClick={() => void copy()}>Copiar comando</Button>}
-				<Button variant="secondary" onClick={onClose}>Já guardei o comando</Button>
-				<span role="status" className="text-sm">{copyResult}</span>
-			</div>
-		</>
+		<OneTimeText
+			label="Comando para rodar no servidor"
+			// The API serves this page, so the address of both is the same.
+			text={`fragment-daemon configure --api ${location.origin} --token ${token}`}
+			copyLabel="Copiar comando"
+			closeLabel="Já guardei o comando"
+			onClose={onClose}
+		>
+			<p>Depois, inicie o daemon com <code className="font-mono text-foreground">fragment-daemon run</code>. O node aparece online na lista em alguns segundos.</p>
+			<p>O token não aparece de novo. Se ele se perder, exclua este node e crie outro.</p>
+		</OneTimeText>
 	)
 }

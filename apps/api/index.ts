@@ -1,8 +1,13 @@
 import cookie from '@fastify/cookie'
+import { TRPCError } from '@trpc/server'
 import { fastifyTRPCPlugin, type FastifyTRPCPluginOptions } from '@trpc/server/adapters/fastify'
+import { getHTTPStatusCodeFromError } from '@trpc/server/http'
 import fastify, { type FastifyError, type FastifyRequest } from 'fastify'
 import { router, type AppRouter } from './routes'
 import { oauth } from './routes/auth/oauth'
+import { download } from './routes/plugins/download'
+import { publish } from './routes/plugins/publish'
+import { publishRuntime } from './routes/runtimes/publish'
 import { config } from './src/config'
 import { dashboard } from './src/dashboard'
 import { dataSource, openDatabase } from './src/database/datasource'
@@ -28,9 +33,20 @@ const app = fastify({
 // The default handler writes the whole address in the log, query included.
 app.setNotFoundHandler((_request, reply) => reply.code(404).send({ message: 'Endereço não encontrado.' }))
 
+// For the routes outside tRPC. The messages of Fastify are in English, and those of the database can have the text of a query.
+app.setErrorHandler<FastifyError | TRPCError>((error, request, reply) => {
+	const status = error instanceof TRPCError ? getHTTPStatusCodeFromError(error) : error.statusCode ?? 500
+	if (status >= 500) request.log.error(error)
+	const refusal = error instanceof TRPCError ? error.message : 'O pedido não é válido.'
+	return reply.code(status).send({ message: status >= 500 ? 'Erro interno. Tente de novo.' : refusal })
+})
+
 await app.register(cookie)
 await app.register(oauth)
 await app.register(gateway)
+await app.register(publish)
+await app.register(publishRuntime)
+await app.register(download)
 await app.register(dashboard)
 await app.register(fastifyTRPCPlugin, {
 	prefix: '/trpc',

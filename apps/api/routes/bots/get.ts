@@ -1,6 +1,7 @@
 import { Setting } from '../../src/database/entity/Setting'
 import { botOutput } from '../../src/schemas/bot'
 import { fleet } from '../../src/services/fleet'
+import { registry } from '../../src/services/registry'
 import { botProcedure } from '../../src/trpc'
 
 export const get = botProcedure.output(botOutput).query(async ({ ctx: { bot } }) => {
@@ -9,5 +10,6 @@ export const get = botProcedure.output(botOutput).query(async ({ ctx: { bot } })
 		...bot,
 		online: fleet.isBotOnline(bot.id),
 		variables: settings.map(setting => ({ ...setting, value: setting.secret ? null : setting.value })),
+		plugins: await registry.installed(bot.id),
 	}
 })

@@ -9,9 +9,9 @@ export function Field({ label, hint, className, ...props }: ComponentProps<'inpu
 	const hintId = useId()
 	return (
 		<div>
-			<label htmlFor={id} className="mb-1.5 block text-sm font-medium">{label}</label>
+			<label htmlFor={id} className="mb-1.5 block text-sm font-medium wrap-anywhere">{label}</label>
 			<input {...props} id={id} aria-describedby={hint && hintId} className={clsx(inputClass, 'read-only:text-muted-foreground', className)} />
-			{hint && <p id={hintId} className="mt-1.5 text-xs text-muted-foreground">{hint}</p>}
+			{hint && <p id={hintId} className="mt-1.5 text-xs wrap-anywhere text-muted-foreground">{hint}</p>}
 		</div>
 	)
 }

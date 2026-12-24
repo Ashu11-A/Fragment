@@ -1,12 +1,12 @@
 import { Link, useNavigate } from '@tanstack/react-router'
-import { useEffect, useRef, useState } from 'react'
+import { useState } from 'react'
 import type { Outputs } from '../../shared/api'
 import { Button, buttonClass } from '../../shared/ui/Button'
 import { EmptyState } from '../../shared/ui/EmptyState'
 import { ErrorState } from '../../shared/ui/ErrorState'
-import { Field } from '../../shared/ui/Field'
 import { PageHeader } from '../../shared/ui/PageHeader'
 import { Pagination } from '../../shared/ui/Pagination'
+import { SearchForm } from '../../shared/ui/SearchForm'
 import { Skeleton } from '../../shared/ui/Skeleton'
 import { StaleNotice } from '../../shared/ui/StaleNotice'
 import { services } from '../auth/services'
@@ -15,36 +15,13 @@ import { PlanDialog } from './PlanDialog'
 import { useUserList, type User, type UserSearch } from './useUsers'
 
 export function UserScreen(search: UserSearch) {
+	const navigate = useNavigate()
 	return (
 		<>
 			<PageHeader title="Usuários" />
-			<SearchForm search={search.search ?? ''} />
+			<SearchForm label="Nome ou e-mail" search={search.search} maxLength={320} onSearch={next => void navigate({ to: '/admin/users', search: { search: next } })} />
 			<Content {...search} />
 		</>
-	)
-}
-
-function SearchForm({ search }: { search: string }) {
-	const navigate = useNavigate()
-	const input = useRef<HTMLInputElement>(null)
-	// The address also changes by the buttons of the browser.
-	useEffect(() => {
-		input.current!.value = search
-	}, [search])
-	return (
-		<form
-			role="search"
-			className="mb-6 flex flex-wrap items-end gap-2"
-			onSubmit={event => {
-				event.preventDefault()
-				void navigate({ to: '/admin/users', search: { search: input.current!.value.trim() || undefined } })
-			}}
-		>
-			<div className="w-full sm:w-80">
-				<Field ref={input} label="Nome ou e-mail" type="search" defaultValue={search} maxLength={320} autoComplete="off" />
-			</div>
-			<Button type="submit" variant="secondary">Buscar</Button>
-		</form>
 	)
 }
 

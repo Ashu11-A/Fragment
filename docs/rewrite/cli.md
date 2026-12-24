@@ -17,13 +17,22 @@ A ferramenta de quem escreve plugins e a automação que publica o produto.
 |---|---|
 | `fragment build` | gera o registro das pastas fora de `src/`, compila um `.js` e o `manifest.json`; falha se `inspect()` falhar |
 | `fragment dev` | inicia o bot local com o plugin e recarrega ao salvar, sem API nem Docker; lê o token do `.env` |
-| `fragment publish` | envia para a API com a chave do criador |
+| `fragment publish` | compila, envia o `.js` para a API com a chave do criador e mostra chave do plugin, versão e situação da análise |
 | `fragment migrate` | converte um plugin 1.x: troca imports e `dependencies.core` |
 | `fragment migration <nome>` | gera a migration a partir das entidades |
 
 `discord.js`, `typeorm`, `reflect-metadata` e o SDK são sempre externos, com a mesma lista em desenvolvimento e produção. O bot os fornece.
 
 `fragment dev` precisa funcionar fora deste repositório, então baixa a imagem do bot ou usa `apps/bot` quando está dentro dele.
+
+`fragment publish` lê do `.env` do plugin (ou de `.env.development` e `.env.local`, como o `fragment dev`):
+
+| Variável | Valor |
+|---|---|
+| `FRAGMENT_KEY` | chave da conta com o escopo `plugins:publish`; nunca é argumento do comando nem aparece na saída |
+| `FRAGMENT_API_URL` | endereço da API, como `https://fragment.exemplo.com` |
+
+Uma variável definida só no terminal não é lida: o lint não dá a `packages/cli` um lugar para ler o ambiente. Sem uma das duas, com a API fora do ar, com a compilação quebrada ou com o envio recusado, o comando mostra o motivo e termina com código diferente de 0.
 
 **Repositório**
 - Workspaces do Bun com todas as versões compartilhadas no `catalog` e o Bun fixado em `packageManager`.

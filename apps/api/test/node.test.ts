@@ -1,10 +1,18 @@
 import { afterAll, beforeAll, expect, test } from 'bun:test'
-import { randomUUID } from 'node:crypto'
+import { createHash, randomUUID } from 'node:crypto'
+import { mkdir, rm, writeFile } from 'node:fs/promises'
+import { join } from 'node:path'
 import { daemonToApi, PROTOCOL_VERSION, type ApiToDaemon, type DaemonToApi } from '@fragment/protocol/daemon'
 import fastify from 'fastify'
+import { download } from '../routes/plugins/download'
+import { config } from '../src/config'
 import { dataSource, openDatabase } from '../src/database/datasource'
 import { Bot } from '../src/database/entity/Bot'
+import { BotPlugin } from '../src/database/entity/BotPlugin'
+import { File } from '../src/database/entity/File'
 import { Node } from '../src/database/entity/Node'
+import { Plugin } from '../src/database/entity/Plugin'
+import { PluginRelease } from '../src/database/entity/PluginRelease'
 import { User } from '../src/database/entity/User'
 import { gateway } from '../src/gateway'
 import { hash } from '../src/services/accounts'
@@ -16,6 +24,7 @@ let address: string
 beforeAll(async () => {
 	await openDatabase()
 	await app.register(gateway)
+	await app.register(download)
 	address = (await app.listen({ host: '127.0.0.1', port: 0 })).replace('http', 'ws')
 })
 
@@ -46,7 +55,7 @@ async function connectNode() {
 	const waitFor = async (count: number) => {
 		while (received.length < count) await Bun.sleep(5)
 	}
-	return { bot, received, send, waitFor }
+	return { bot, token, received, send, waitFor }
 }
 
 function speakAbout(send: (message: DaemonToApi) => void, botId: number) {
@@ -84,4 +93,35 @@ test('a node neither receives nor changes a bot of another node', async () => {
 	expect(heard).toEqual([['status', stranger.bot.id], ['stats', stranger.bot.id], ['log', stranger.bot.id]])
 	expect(await Bot.findOneByOrFail({ id: owner.bot.id })).toMatchObject({ status: null, statusReason: null })
 	expect(await Bot.findOneByOrFail({ id: stranger.bot.id })).toMatchObject({ status: 'failed', statusReason: 'From the daemon' })
+})
+
+/** A plugin of its own in the bot, with its file. */
+async function installPlugin({ id: botId, userId }: Bot) {
+	const key = `plugin-${randomUUID()}`
+	const sha256 = createHash('sha256').update(key).digest('hex')
+	const manifest = { key, version: '1.0.0', sdk: '^2.0.0', dependencies: {}, envs: [], intents: [], commands: [], events: [], crons: [], components: [], tables: [] }
+	const plugin = await Plugin.save({ key, userId })
+	await File.insert({ sha256, size: key.length })
+	const release = await PluginRelease.save({ pluginId: plugin.id, version: '1.0.0', manifest, sha256, status: 'approved' })
+	await BotPlugin.insert({ botId, pluginId: plugin.id, releaseId: release.id })
+	await mkdir(config.filesPath, { recursive: true })
+	await writeFile(join(config.filesPath, sha256), key)
+	return sha256
+}
+
+// CRIT-2. Nothing else would warn: the right node keeps downloading normally.
+test('a node does not download a version that only a bot of another node uses', async () => {
+	const owner = await connectNode()
+	const stranger = await connectNode()
+	const files = [await installPlugin(owner.bot), await installPlugin(stranger.bot)]
+	const statuses = ({ token }: typeof owner) => Promise.all(files.map(async sha256 => {
+		const { statusCode } = await app.inject({ url: `/files/${sha256}`, headers: { authorization: `Bearer ${token}` } })
+		return statusCode
+	}))
+	try {
+		expect(await statuses(owner)).toEqual([200, 403])
+		expect(await statuses(stranger)).toEqual([403, 200])
+	} finally {
+		await Promise.all(files.map(sha256 => rm(join(config.filesPath, sha256))))
+	}
 })
