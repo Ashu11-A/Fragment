@@ -10,6 +10,7 @@ import { Activity } from '../database/entity/Activity'
 import { Bot } from '../database/entity/Bot'
 import { BotPlugin } from '../database/entity/BotPlugin'
 import { Node } from '../database/entity/Node'
+import { Rollout } from '../database/entity/Rollout'
 import { Runtime } from '../database/entity/Runtime'
 import { Setting } from '../database/entity/Setting'
 import type { ActivityRecord, BotLink, FleetEvents, InstanceLog, InstanceStats, InstanceStatus, NodeLink } from '../types/gateway'
@@ -93,9 +94,9 @@ class Fleet {
 
 	/** What a node has to run, for its `hello`. */
 	async instances(nodeId: number) {
-		const bots = await Bot.find({ where: { nodeId }, relations: { user: { plan: true } } })
-		const runtime = await Runtime.findOneByOrFail({ promoted: true })
-		return Promise.all(bots.map(bot => this.spec(bot, runtime)))
+		const bots = await Bot.find({ where: { nodeId }, relations: { runtime: true, user: { plan: true } } })
+		const promoted = await Runtime.findOneByOrFail({ promoted: true })
+		return Promise.all(bots.map(bot => this.spec(bot, promoted)))
 	}
 
 	/** Saves a change that reaches the daemon and sends the new generation of each bot. */
@@ -107,12 +108,12 @@ class Fleet {
 	/** Sends the saved state of a bot to its node. An offline node receives it in its next `hello`. */
 	apply(botId: number) {
 		return this.inOrder(async () => {
-			const bot = await Bot.findOne({ where: { id: botId }, relations: { user: { plan: true } } })
+			const bot = await Bot.findOne({ where: { id: botId }, relations: { runtime: true, user: { plan: true } } })
 			// Deleted while this waited for its turn.
 			if (!bot) return
 			const { nodeId, generation } = bot
-			const runtime = await Runtime.findOneByOrFail({ promoted: true })
-			const params = await this.spec(bot, runtime)
+			const promoted = await Runtime.findOneByOrFail({ promoted: true })
+			const params = await this.spec(bot, promoted)
 			this.nodes.get(nodeId)?.request({ method: 'instance.apply', params }, async error => {
 				if (error) await this.receiveStatus(nodeId, { botId, generation, state: 'failed', reason: error.message })
 			})
@@ -175,12 +176,28 @@ class Fleet {
 		this.events.emit('online', botId, false)
 	}
 
+	/** Gives a bot back the version it had before the rollout and stops the rollout, in one transaction: a restart of the API cannot see only half of it. */
+	async restoreRuntime(botId: number, generation: number, reason: string | null) {
+		await dataSource.transaction('READ COMMITTED', async manager => {
+			// Locked before the bot, in the same order as the rollout does.
+			const rollout = await Rollout.lockCurrent(manager)
+			const bot = await manager.findOne(Bot, { where: { id: botId, generation, previousRuntimeId: Not(IsNull()) }, lock: { mode: 'pessimistic_write' } })
+			if (!bot) return
+			await manager.update(Bot, botId, { runtimeId: bot.previousRuntimeId, previousRuntimeId: null, runtimePending: false })
+			if (rollout?.state !== 'running' || rollout.runtimeId !== bot.runtimeId) return
+			await manager.update(Rollout, rollout.id, { state: 'stopped', failedBotId: botId, reason })
+		})
+	}
+
 	/** A status of a bot of another node, or of a generation already replaced, changes nothing. */
 	async receiveStatus(nodeId: number, status: InstanceStatus) {
 		const { botId, generation, state, reason } = status
 		const { affected } = await Bot.update({ id: botId, nodeId, generation, deletedAt: IsNull() }, { status: state, statusReason: reason })
 		if (!affected) return
-		if (state === 'failed') await this.restorePlugins(botId, generation, reason)
+		if (state === 'failed') {
+			await this.restoreRuntime(botId, generation, reason)
+			await this.restorePlugins(botId, generation, reason)
+		}
 		this.statuses.set(botId, status)
 		this.events.emit('status', status)
 		await this.confirm(botId)
@@ -245,6 +262,7 @@ class Fleet {
 		if (!bot || !isStarted || !report || report.failures.length) return
 		const { nodeId, generation } = bot
 		await this.editChanges(botId, generation, async (manager, changes) => {
+			await manager.update(Bot, botId, { runtimePending: false })
 			for (const { id, releaseId } of changes) await manager.update(BotPlugin, id, { confirmedReleaseId: releaseId, failure: null })
 		})
 		this.nodes.get(nodeId)?.send({ type: 'event', name: 'instance.ready', data: { botId, generation } })
@@ -300,13 +318,13 @@ class Fleet {
 		}
 	}
 
-	private async spec({ id, generation, enabled, memoryMb, credentialVersion, user: { plan } }: Bot, { image }: Runtime): Promise<InstanceSpec> {
+	private async spec({ id, generation, enabled, memoryMb, credentialVersion, runtime, user: { plan } }: Bot, promoted: Runtime): Promise<InstanceSpec> {
 		const plugins = await BotPlugin.find({ where: { botId: id }, relations: { plugin: true, release: true } })
 		return {
 			botId: id,
 			generation,
 			state: enabled ? 'running' : 'stopped',
-			image,
+			image: (runtime ?? promoted).image,
 			memoryMb,
 			cpu: plan.cpu,
 			credential: vault.credential(id, credentialVersion),

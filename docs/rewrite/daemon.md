@@ -19,7 +19,7 @@ Programa em Rust, um por node. Recebe da API como cada bot deve estar e ajusta o
 apps/daemon/src/
   main.rs  cli.rs  config.rs
   link/         WebSocket: hello, ping, reconexão com espera crescente
-  protocol/     tipos gerados de packages/protocol/schema
+  protocol.rs   tipos gerados de packages/protocol/schema
   instance/     estado desejado, reconciliação, trava por bot
   docker/       único lugar que usa bollard: container, imagem, rede, eventos
   artifact/     download, sha256, assinatura, cache

@@ -1,6 +1,7 @@
 import { BaseEntity, Column, CreateDateColumn, DeleteDateColumn, Entity, JoinColumn, ManyToOne, PrimaryGeneratedColumn } from 'typeorm'
 import type { BotStatus } from '../../types/bot'
 import { Node } from './Node'
+import { Runtime } from './Runtime'
 import { User } from './User'
 
 @Entity('bots')
@@ -55,6 +56,22 @@ export class Bot extends BaseEntity {
 	@ManyToOne(() => Node, { nullable: false })
 	@JoinColumn({ name: 'nodeId' })
 	node!: Node
+
+	/** Set by a rollout. Null while the bot uses the promoted version. */
+	@Column({ type: 'int', nullable: true })
+	runtimeId!: number | null
+
+	@ManyToOne(() => Runtime)
+	@JoinColumn({ name: 'runtimeId' })
+	runtime!: Runtime | null
+
+	/** Where the bot returns if it fails. It outlives the confirmed start, until the rollout finishes or another version replaces it. */
+	@Column({ type: 'int', nullable: true })
+	previousRuntimeId!: number | null
+
+	/** Received `runtimeId` and did not confirm a start with it yet. */
+	@Column({ type: 'boolean', default: false })
+	runtimePending!: boolean
 
 	@CreateDateColumn()
 	createdAt!: Date

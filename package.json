@@ -14,6 +14,7 @@
 		}
 	},
 	"scripts": {
+		"dev": "bun scripts/dev.ts",
 		"generate": "bun --filter '*' generate",
 		"lint": "eslint .",
 		"typecheck": "bun --filter '*' typecheck",

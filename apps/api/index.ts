@@ -13,6 +13,7 @@ import { dashboard } from './src/dashboard'
 import { dataSource, openDatabase } from './src/database/datasource'
 import { gateway } from './src/gateway'
 import { startCleanup } from './src/jobs/cleanup'
+import { rollouts } from './src/services/rollouts'
 import { createContext } from './src/trpc'
 
 const app = fastify({
@@ -76,6 +77,7 @@ process.once('SIGINT', () => void stop().catch(fail))
 try {
 	await openDatabase()
 	startCleanup(app.log)
+	await rollouts.start(app.log)
 	await app.listen({ host: config.host, port: config.port })
 } catch (error) {
 	fail(error)

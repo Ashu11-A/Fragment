@@ -1,0 +1,21 @@
+# Only what the API image uses. The lockfile needs the package.json of every workspace.
+*
+!package.json
+!bun.lock
+!tsconfig.base.json
+!apps/*/package.json
+!packages/*/package.json
+!plugins/*/package.json
+!apps/api/.env.example
+!apps/api/tsconfig.json
+!apps/api/index.ts
+!apps/api/routes
+!apps/api/src
+!apps/dashboard/tsconfig.json
+!apps/dashboard/vite.config.ts
+!apps/dashboard/index.html
+!apps/dashboard/src
+!packages/plugin-sdk/src
+!packages/protocol/src
+# The license screen shows it.
+!LICENSE.pt-BR.md

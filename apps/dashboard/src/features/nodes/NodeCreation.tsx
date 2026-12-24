@@ -38,13 +38,17 @@ function Connection({ token, onClose }: { token: string, onClose: () => void }) 
 		<OneTimeText
 			label="Comando para rodar no servidor"
 			// The API serves this page, so the address of both is the same.
-			text={`fragment-daemon configure --api ${location.origin} --token ${token}`}
+			text={`runuser -u fragment -- fragment-daemon configure --api ${location.origin} --token=${token}`}
 			copyLabel="Copiar comando"
 			closeLabel="Já guardei o comando"
 			onClose={onClose}
 		>
-			<p>Depois, inicie o daemon com <code className="font-mono text-foreground">fragment-daemon run</code>. O node aparece online na lista em alguns segundos.</p>
+			<p>Rode como root, depois de instalar o daemon pela seção de nodes de <Code>docs/deploy.md</Code>. Em seguida, inicie o serviço com <Code>systemctl enable --now fragment-daemon</Code>. O node aparece online na lista em alguns segundos.</p>
 			<p>O token não aparece de novo. Se ele se perder, exclua este node e crie outro.</p>
 		</OneTimeText>
 	)
+}
+
+function Code({ children }: { children: string }) {
+	return <code className="font-mono text-foreground">{children}</code>
 }

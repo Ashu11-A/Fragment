@@ -1,0 +1,44 @@
+# Run with --env-file apps/api/.env. Production: docs/deploy.md. Development starts only the mariadb service.
+name: fragment
+
+services:
+  mariadb:
+    image: mariadb:11.8
+    restart: unless-stopped
+    environment:
+      MARIADB_RANDOM_ROOT_PASSWORD: '1'
+      MARIADB_DATABASE: fragment
+      MARIADB_USER: fragment
+      MARIADB_PASSWORD: ${MARIADB_PASSWORD:?run docker compose with --env-file apps/api/.env}
+    ports:
+      - 127.0.0.1:3306:3306
+    volumes:
+      - database:/var/lib/mysql
+    healthcheck:
+      test: [CMD, healthcheck.sh, --connect, --innodb_initialized]
+      interval: 2s
+      retries: 30
+
+  api:
+    build:
+      context: .
+      dockerfile: apps/api/Dockerfile
+    restart: unless-stopped
+    depends_on:
+      mariadb:
+        condition: service_healthy
+    env_file: apps/api/.env
+    # The file has the addresses of development, outside the container.
+    environment:
+      DATABASE_URL: mysql://fragment:${MARIADB_PASSWORD}@mariadb:3306/fragment
+      HOST: 0.0.0.0
+      FILES_PATH: /data
+      DASHBOARD_PATH: /apps/dashboard/dist
+    ports:
+      - 127.0.0.1:${PORT}:${PORT}
+    volumes:
+      - files:/data
+
+volumes:
+  database:
+  files:

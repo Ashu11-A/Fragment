@@ -14,7 +14,7 @@ export class Runtime extends BaseEntity {
 	@Column({ type: 'varchar', length: 64 })
 	sdk!: string
 
-	/** The one that new bots and new generations use. Only one row has it. */
+	/** The one of every bot without a version of its own. Only one row has it. */
 	@Column({ type: 'boolean', default: false })
 	promoted!: boolean
 

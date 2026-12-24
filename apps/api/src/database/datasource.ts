@@ -11,6 +11,7 @@ import { Node } from './entity/Node'
 import { Plan } from './entity/Plan'
 import { Plugin } from './entity/Plugin'
 import { PluginRelease } from './entity/PluginRelease'
+import { Rollout } from './entity/Rollout'
 import { Runtime } from './entity/Runtime'
 import { Session } from './entity/Session'
 import { Setting } from './entity/Setting'
@@ -18,6 +19,7 @@ import { User } from './entity/User'
 import { Distribution1766534400000 } from './migration/Distribution'
 import { Initial1766448000000 } from './migration/Initial'
 import { Memory1766620800000 } from './migration/Memory'
+import { Rollout1766707200000 } from './migration/Rollout'
 import { seedPlans, seedRuntime } from './seeder'
 
 /** `timezone` only tells mysql2 how to convert dates. The dates that the database itself writes follow the session. */
@@ -34,8 +36,8 @@ export const dataSource = new DataSource({
 	driver: { createPool: createUtcPool },
 	url: config.databaseUrl,
 	timezone: 'Z',
-	entities: [Activity, Bot, BotPlugin, File, Identity, Key, Node, Plan, Plugin, PluginRelease, Runtime, Session, Setting, User],
-	migrations: [Initial1766448000000, Distribution1766534400000, Memory1766620800000],
+	entities: [Activity, Bot, BotPlugin, File, Identity, Key, Node, Plan, Plugin, PluginRelease, Rollout, Runtime, Session, Setting, User],
+	migrations: [Initial1766448000000, Distribution1766534400000, Memory1766620800000, Rollout1766707200000],
 	migrationsRun: true,
 	synchronize: false,
 })

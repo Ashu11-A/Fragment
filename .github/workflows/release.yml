@@ -1,0 +1,96 @@
+name: Release
+on:
+  push:
+    tags: ['v*']
+permissions:
+  contents: read
+jobs:
+  version:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - run: .github/scripts/version.sh "$GITHUB_REF_NAME"
+  image:
+    needs: version
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      packages: write
+    env:
+      IMAGE: ghcr.io/ashu11-a/fragment-bot
+    outputs:
+      reference: ${{ steps.push.outputs.reference }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Entra no GHCR
+        run: docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin <<< "$GITHUB_TOKEN"
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+      # O builder padrão do runner não monta um índice com várias plataformas.
+      - run: docker buildx create --use
+      - name: Compila e envia a imagem do bot
+        id: push
+        run: |
+          docker buildx build --platform linux/amd64,linux/arm64 --file apps/bot/Dockerfile \
+            --tag "$IMAGE:${GITHUB_REF_NAME#v}" --metadata-file "$RUNNER_TEMP/image.json" --push .
+          echo "reference=$IMAGE@$(jq -er '."containerimage.digest"' "$RUNNER_TEMP/image.json")" >> "$GITHUB_OUTPUT"
+  register:
+    needs: image
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Registra a imagem na API
+        run: .github/scripts/register.sh "$REFERENCE"
+        env:
+          REFERENCE: ${{ needs.image.outputs.reference }}
+          FRAGMENT_API_URL: ${{ secrets.FRAGMENT_API_URL }}
+          FRAGMENT_KEY: ${{ secrets.FRAGMENT_KEY }}
+  daemon:
+    needs: version
+    strategy:
+      matrix:
+        include:
+          - arch: x64
+            runner: ubuntu-latest
+          - arch: arm64
+            runner: ubuntu-24.04-arm
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 30
+    # Debian 12, com glibc 2.36: o binário não abre em um sistema com glibc mais antiga que a da compilação.
+    container: rust:1.99.0-bookworm
+    env:
+      # Usa o Rust da imagem, sem baixar os componentes de rust-toolchain.toml.
+      RUSTUP_TOOLCHAIN: 1.99.0
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - run: .github/scripts/daemon.sh ${{ matrix.arch }}
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: daemon-${{ matrix.arch }}
+          path: dist/
+          if-no-files-found: error
+  release:
+    needs: [image, register, daemon]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          path: dist
+          merge-multiple: true
+      - name: Cria a release
+        run: |
+          .github/scripts/notes.sh "$GITHUB_REF_NAME" "$REFERENCE" > "$RUNNER_TEMP/notes.md"
+          gh release create "$GITHUB_REF_NAME" --verify-tag --title "Fragment $GITHUB_REF_NAME" --notes-file "$RUNNER_TEMP/notes.md" \
+            dist/fragment-daemon-linux-{x64,arm64}{,.sha256} apps/daemon/fragment-daemon.service
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REFERENCE: ${{ needs.image.outputs.reference }}

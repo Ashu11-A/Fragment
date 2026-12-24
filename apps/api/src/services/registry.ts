@@ -153,7 +153,8 @@ class Registry {
 	/** Refuses a version that cannot run in the bot beside the other plugins, and saves its variables. */
 	private async prepare(manager: EntityManager, botId: number, { manifest }: PluginRelease, others: BotPlugin[], variables: Record<string, string>) {
 		const { key, version, sdk: range } = manifest
-		const { sdk } = await manager.findOneByOrFail(Runtime, { promoted: true })
+		const { runtime } = await manager.findOneOrFail(Bot, { where: { id: botId }, relations: { runtime: true } })
+		const { sdk } = runtime ?? await manager.findOneByOrFail(Runtime, { promoted: true })
 		if (!Bun.semver.satisfies(sdk, range)) {
 			throw new TRPCError({ code: 'PRECONDITION_FAILED', message: `O plugin "${key}" ${version} precisa do SDK ${range}, mas a versão atual do bot tem o ${sdk}.` })
 		}

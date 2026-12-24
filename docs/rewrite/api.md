@@ -85,7 +85,7 @@ Os tokens do Discord mantêm AES-256-GCM (`server/src/security/discordTokenCiphe
 | `Node` | hash do token, capacidade, manutenção |
 | `Plugin` | `key` única e fixa, criador, preço |
 | `PluginRelease` | versão única por plugin, manifesto inspecionado, `sha256`, assinatura, situação |
-| `Runtime` | versão da imagem do bot: digest, faixa do SDK, promovida ou não |
+| `Runtime` | versão da imagem do bot: digest, versão do SDK, promovida ou não |
 | `File` | `sha256` único |
 | `Plan`, `Subscription`, `Purchase` | valores em centavos de real; serviço de pagamento e ID externo |
 | `PaymentEvent` | serviço e ID do aviso, únicos em conjunto |

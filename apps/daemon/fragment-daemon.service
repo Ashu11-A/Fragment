@@ -1,0 +1,16 @@
+[Unit]
+Description=Fragment daemon
+Wants=docker.service
+After=docker.service
+
+# No UMask here: the bot containers run as another user and read the plugin files of /var/lib/fragment.
+[Service]
+User=fragment
+SupplementaryGroups=docker
+StateDirectory=fragment
+ExecStart=/usr/local/bin/fragment-daemon run
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target
