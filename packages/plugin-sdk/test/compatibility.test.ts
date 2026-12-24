@@ -2,18 +2,9 @@ import { expect, test } from 'bun:test'
 import { ButtonStyle } from 'discord.js'
 import { BaseEntity, Entity } from 'typeorm'
 import { bind, Button, Command, inspect, Modal, StringSelect } from '../src'
+import ticket from './ticket.json' with { type: 'json' }
 
-const buttons = [
-	'/ticket/AddSelect', '/ticket/Category', '/ticket/Claim', '/ticket/Close', '/ticket/Close-With-Question', '/ticket/Config',
-	'/ticket/Delete', '/ticket/DeleteTemplate', '/ticket/MoreDetails', '/ticket/Open', '/ticket/Panel', '/ticket/Save',
-	'/ticket/SetButton', '/ticket/SetModal', '/ticket/SetSelect', '/ticket/Switch', '/ticket/Transcript', '/ticket/setColor',
-	'/ticket/setDescription', '/ticket/setImage', '/ticket/setThumbnail', '/ticket/setTitle',
-]
-const modals = [
-	'/ticket/AddSelect', '/ticket/Close-Question-Submit', '/ticket/ModalOpen', '/ticket/MoreDetails', '/ticket/setColor',
-	'/ticket/setDescription', '/ticket/setImage', '/ticket/setThumbnail', '/ticket/setTitle',
-]
-const selects = ['/ticket/EditSelectMenu', '/ticket/PanelSelect', '/ticket/SelectCategory', '/ticket/SelectMenu']
+const { components: { button: buttons, modal: modals, 'select.string': selects }, tables } = ticket
 
 @Entity('guilds')
 class Guild extends BaseEntity {}
@@ -52,7 +43,7 @@ test('keeps the ids and tables of tickets that messages and databases already ho
 		...modals.map(id => `modal ${id}`),
 		...selects.map(id => `select.string ${id}`),
 	].sort())
-	expect(manifest.tables).toEqual(['ticket_guilds', 'ticket_configs', 'ticket_templates', 'ticket_tickets', 'ticket_claims'])
+	expect(manifest.tables).toEqual(tables)
 
 	const posted = [
 		...buttons.map(id => new sdk.ButtonBuilder({ customId: parserOf(id), style: ButtonStyle.Primary }).data),

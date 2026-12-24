@@ -1,0 +1,21 @@
+{
+	"name": "plugin-ticket",
+	"version": "1.0.0",
+	"description": "Atendimento por tickets no Discord. Exige a intent Message Content ativada no portal de desenvolvedores do Discord.",
+	"private": true,
+	"type": "module",
+	"module": "src/plugin.ts",
+	"scripts": {
+		"build": "fragment build",
+		"dev": "fragment dev",
+		"typecheck": "tsc -p ."
+	},
+	"dependencies": {
+		"@fragment/plugin-sdk": "workspace:*",
+		"discord.js": "catalog:",
+		"typeorm": "catalog:"
+	},
+	"devDependencies": {
+		"@fragment/cli": "workspace:*"
+	}
+}

@@ -110,6 +110,18 @@
         "@fragment/cli": "workspace:*",
       },
     },
+    "plugins/tickets": {
+      "name": "plugin-ticket",
+      "version": "1.0.0",
+      "dependencies": {
+        "@fragment/plugin-sdk": "workspace:*",
+        "discord.js": "catalog:",
+        "typeorm": "catalog:",
+      },
+      "devDependencies": {
+        "@fragment/cli": "workspace:*",
+      },
+    },
   },
   "catalog": {
     "discord.js": "14.28.1",
@@ -754,6 +766,8 @@
     "pino-std-serializers": ["pino-std-serializers@7.1.0", "", {}, "sha512-BndPH67/JxGExRgiX1dX0w1FvZck5Wa4aal9198SrRhZjH3GxKQUKIBnYJTdj2HDN3UQAS06HlfcSbQj2OHmaw=="],
 
     "plugin-base": ["plugin-base@workspace:plugins/base"],
+
+    "plugin-ticket": ["plugin-ticket@workspace:plugins/tickets"],
 
     "possible-typed-array-names": ["possible-typed-array-names@1.1.0", "", {}, "sha512-/+5VFTchJDoVj3bhoqi6UeymcD00DAwb1nJwamzPvHEszJ4FpF6SNNbUbOS8yI56qHzdV8eK0qEfOSiodkTdxg=="],
 

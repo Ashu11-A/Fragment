@@ -4,12 +4,13 @@ import { closeSync, openSync } from 'node:fs'
 import { cp, mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
-import { ready } from '@fragment/protocol/bot'
+import { ready, type Ready } from '@fragment/protocol/bot'
 import { $ } from 'bun'
-import { token, type Identify, type RecordedRequest } from './discord'
+import { token, type FakeDiscord, type FakeInteraction, type Identify, type RecordedRequest } from './discord'
 
 type Service = 'discord' | 'google'
 type Account = { id: number, identities: { service: Service }[] }
+type Ticket = { id: number, channelId: string, messageId: string, closed: number }
 type BotState = { status: string | null, statusReason: string | null, online: boolean }
 
 const root = resolve(import.meta.dir, '../../..')
@@ -257,6 +258,14 @@ async function edit(path: string, before: string, after: string) {
 	await Bun.write(path, content.replace(before, () => after))
 }
 
+/** A copy, because the key goes in its folder and its files change. */
+async function copyPlugin(name: string, api: string, key: string) {
+	const folder = join(temporary, name)
+	await cp(join(root, 'plugins', name), folder, { recursive: true })
+	await Bun.write(join(folder, '.env.local'), `FRAGMENT_KEY=${key}\nFRAGMENT_API_URL=${api}\n`)
+	return folder
+}
+
 /** Sends the plugin as its creator does, in the terminal. */
 async function publish(folder: string) {
 	const { exitCode, stdout, stderr } = await $`bun run fragment publish`.cwd(folder).nothrow().quiet()
@@ -271,21 +280,25 @@ async function release(browser: Browser, folder: string) {
 	await browser.mutate('submissions.approve', { id: submission!.id })
 }
 
-/** Waits for the container whose `ready` report has only this version of `base`. */
-async function waitForPlugin(version: string, signal: AbortSignal) {
+/** Waits for the container whose `ready` report has exactly these plugins, in the order of their keys. */
+async function waitForPlugin(expected: Ready['data']['plugins'], signal: AbortSignal) {
 	await until(async () => {
 		const logs = await $`docker logs ${instance}`.nothrow().quiet().text()
 		const line = logs.split('\n').findLast(line => line.startsWith('{"type":"event","name":"ready"'))
 		if (!line) return false
 		const { plugins, failures } = ready.parse(JSON.parse(line)).data
 		if (failures.length) throw new Error(`Plugin recusado pelo bot: ${JSON.stringify(failures)}`)
-		return Bun.deepEquals(plugins, [{ key: 'base', version }])
+		return Bun.deepEquals(plugins, expected)
 	}, signal)
 }
 
+async function interact(discord: string, interaction: FakeInteraction) {
+	const response = await fetch(new URL('/fake/interactions', discord), { method: 'POST', body: JSON.stringify(interaction) })
+	return response.json() as Promise<{ id: string }>
+}
+
 async function checkPing(discord: string, answer: string, signal: AbortSignal) {
-	const response = await fetch(new URL('/fake/interactions', discord), { method: 'POST', body: JSON.stringify({ kind: 'command', name: 'ping' }) })
-	const { id } = await response.json() as { id: string }
+	const { id } = await interact(discord, { kind: 'command', name: 'ping' })
 	let reply: RecordedRequest | undefined
 	await until(async () => {
 		const requests = await fetch(new URL('/fake/requests', discord)).then(response => response.json()) as RecordedRequest[]
@@ -297,9 +310,30 @@ async function checkPing(discord: string, answer: string, signal: AbortSignal) {
 }
 
 /** Runs a query in the database of the bot, inside its container. */
-async function queryBot(sql: string) {
+async function queryBot<Row>(sql: string): Promise<Row[]> {
 	const script = 'console.log(JSON.stringify(new (require(\'bun:sqlite\').Database)(\'/data/bot.db\').query(process.argv[1]).all()))'
 	return $`docker exec ${instance} bun -e ${script} ${sql}`.json()
+}
+
+/** Creates a panel and opens a ticket from it, as a member. */
+async function openTicket(discord: string, signal: AbortSignal) {
+	await interact(discord, { kind: 'command', name: 'ticket', path: ['template'] })
+	let panels: { messageId: string }[] = []
+	await until(async () => {
+		panels = await queryBot('SELECT messageId FROM ticket_templates')
+		return panels.length > 0
+	}, signal)
+	await interact(discord, { kind: 'button', id: '/ticket/Open', messageId: panels[0]!.messageId, permissions: '0' })
+	let tickets: Ticket[] = []
+	await until(async () => {
+		// The claim is the last thing that the opening writes in the row.
+		tickets = await queryBot('SELECT * FROM ticket_tickets WHERE claimId IS NOT NULL')
+		return tickets.length > 0
+	}, signal)
+	const ticket = tickets[0]!
+	const servers = await fetch(new URL('/fake/servers', discord)).then(response => response.json()) as FakeDiscord['servers']
+	if (!servers.some(({ channels }) => channels.some(({ id }) => id === ticket.channelId))) throw new Error('O canal do ticket não existe no Discord.')
+	return ticket
 }
 
 /** Only the node that has a bot with the file may download it. */
@@ -366,14 +400,11 @@ try {
 	deepStrictEqual(await containerId(), recreated, 'O daemon reiniciado trocou o container.')
 	console.log('O bot voltou com o daemon reiniciado.')
 
-	// A copy, because the key goes in its folder and its files change.
-	const plugin = join(temporary, 'base')
-	await cp(join(root, 'plugins/base'), plugin, { recursive: true })
 	const { key } = await browser.mutate<{ key: string }>('keys.create', { name: 'Gate', scope: 'plugins:publish' })
-	await Bun.write(join(plugin, '.env.local'), `FRAGMENT_KEY=${key}\nFRAGMENT_API_URL=${api}\n`)
+	const plugin = await copyPlugin('base', api, key)
 	await release(browser, plugin)
 	await browser.mutate('bots.installPlugin', { id: botId, plugin: 'base', version: '1.0.0', variables: {} })
-	await waitForPlugin('1.0.0', signal)
+	await waitForPlugin([{ key: 'base', version: '1.0.0' }], signal)
 	await browser.watch(isOnline, signal)
 	await checkPing(discord, 'Pong!', signal)
 	console.log('O plugin publicado pela CLI, aprovado e instalado respondeu ao /ping.')
@@ -394,11 +425,30 @@ try {
 	await edit(join(plugin, 'package.json'), '"version": "1.0.0"', '"version": "1.1.0"')
 	await release(browser, plugin)
 	await browser.mutate('bots.updatePlugin', { id: botId, plugin: 'base', version: '1.1.0', variables: {} })
-	await waitForPlugin('1.1.0', signal)
+	await waitForPlugin([{ key: 'base', version: '1.1.0' }], signal)
 	await browser.watch(isOnline, signal)
 	await checkPing(discord, 'Pong 2!', signal)
 	deepStrictEqual(await queryBot(`SELECT guildId FROM base_guilds WHERE guildId = '${guildId}'`), [{ guildId }], 'A atualização perdeu os dados do bot.')
 	console.log('O plugin atualizado manteve os dados do bot.')
+
+	await release(browser, await copyPlugin('tickets', api, key))
+	await browser.mutate('bots.installPlugin', { id: botId, plugin: 'ticket', version: '1.0.0', variables: {} })
+	const installed = [{ key: 'base', version: '1.1.0' }, { key: 'ticket', version: '1.0.0' }]
+	await waitForPlugin(installed, signal)
+	await browser.watch(isOnline, signal)
+	const ticket = await openTicket(discord, signal)
+	console.log('O ticket aberto pelo painel tem canal no Discord e linha no banco do bot.')
+
+	const previous = await containerId()
+	await browser.mutate('bots.restart', { id: botId })
+	await until(async () => ![previous, ''].includes(await containerId()), signal)
+	await waitForPlugin(installed, signal)
+	await browser.watch(isOnline, signal)
+	const ticketQuery = `SELECT * FROM ticket_tickets WHERE id = ${ticket.id}`
+	deepStrictEqual(await queryBot(ticketQuery), [ticket], 'A recriação do container mudou o ticket.')
+	await interact(discord, { kind: 'button', id: '/ticket/Switch', messageId: ticket.messageId, permissions: '0' })
+	await until(async () => (await queryBot<Ticket>(ticketQuery))[0]?.closed === 1, signal)
+	console.log('O ticket continuou igual no container recriado e fechou pela mensagem antiga.')
 
 	await browser.mutate('bots.delete', { id: botId })
 	await until(async () => !await leftovers(), signal)

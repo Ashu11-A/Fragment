@@ -15,6 +15,7 @@ import {
 	MessageFlags,
 	MessageType,
 	PermissionsBitField,
+	RESTJSONErrorCodes,
 	SnowflakeUtil,
 } from 'discord.js'
 
@@ -22,6 +23,9 @@ export const token = 'fake-discord-token'
 
 type Json = Record<string, unknown>
 type Stored = Json & { id: string }
+type Channel = Stored & { guild_id: string, permission_overwrites: Stored[] }
+type SentInteraction = Json & { token: string, channel_id: string, member: Json }
+type Voice = Json & { user_id: string, channel_id: string | null }
 /** `host` is the address the bot used, which inside a container is not the loopback one. */
 type Session = { host: string, intents: number }
 type Socket = ServerWebSocket<Session>
@@ -36,7 +40,14 @@ export interface RecordedRequest {
 	method: string
 	/** Without the `/api/v10` prefix and the query. */
 	path: string
+	/** Each file of a multipart body is in `attachments`, with its content in `text`. */
 	body: unknown
+}
+
+/** `path` is the source of a regular expression, tested against the path of `RecordedRequest`. */
+export interface Failure {
+	method: string
+	path: string
 }
 
 export interface Identify {
@@ -51,8 +62,11 @@ interface CommandOption {
 	focused?: boolean
 }
 
-/** `path` is the subcommand, after its group when there is one. A modal without `messageId` was opened by a command. */
-export type FakeInteraction = { permissions?: string } & (
+/**
+ * `path` is the subcommand, after its group when there is one. A modal without `messageId` was opened by a command.
+ * `user` is the id of a member and `roles` replaces the roles of that member. With a message, its channel wins over `channel`.
+ */
+export type FakeInteraction = { permissions?: string, channel?: string, user?: string, roles?: string[] } & (
 	| { kind: 'command' | 'autocomplete', name: string, path?: string[], options?: CommandOption[] }
 	| { kind: 'button', id: string, messageId?: string }
 	| { kind: 'select', id: string, type: SelectType, values: string[], messageId?: string }
@@ -68,8 +82,25 @@ const member = (roles: string[] = []) => ({ roles, joined_at: now(), deaf: false
 const role = (id: string, name: string, permissions: string) => ({
 	id, name, permissions, position: 0, color: 0, colors: { primary_color: 0, secondary_color: null, tertiary_color: null }, hoist: false, managed: false, mentionable: false, flags: 0,
 })
-const channel = (id: string, name: string) => ({ id, name, type: ChannelType.GuildText, position: 0, permission_overwrites: [], nsfw: false, parent_id: null })
-const byId = <T>(ids: string[], create: (id: string) => T) => Object.fromEntries(ids.map(id => [id, create(id)]))
+const channel = (guild_id: string, body: Json): Channel => ({ type: ChannelType.GuildText, position: 0, permission_overwrites: [], nsfw: false, parent_id: null, ...body, guild_id, id: nextId() })
+const byId = <T>(items: T[], ids: string[], idOf: (item: T) => string) => Object.fromEntries(items.filter(item => ids.includes(idOf(item))).map(item => [idOf(item), item]))
+
+/** Discord sends the message as JSON in `payload_json` and each file in `files[<attachment id>]`. */
+async function readBody(request: Request) {
+	if (!request.headers.get('content-type')?.startsWith('multipart/form-data')) {
+		const text = await request.text()
+		return text ? JSON.parse(text) : undefined
+	}
+	const form = await request.formData()
+	const body = JSON.parse(String(form.get('payload_json')))
+	const message = body.data ?? body
+	message.attachments = await Promise.all(message.attachments.map(async (attachment: Stored) => {
+		const file = form.get(`files[${attachment.id}]`)
+		if (!(file instanceof File)) return attachment
+		return { ...attachment, filename: file.name, size: file.size, url: `https://cdn.discordapp.com/${file.name}`, text: await file.text() }
+	}))
+	return body
+}
 
 /** Discord REST and gateway in memory. Point `rest.api` of a discord.js client at `api`. */
 export class FakeDiscord {
@@ -80,12 +111,14 @@ export class FakeDiscord {
 	readonly identifies: Identify[] = []
 	readonly messages = new Map<string, Stored>()
 	commands: Stored[] = []
+	/** While set, the matching route answers 403, which discord.js does not retry. */
+	failure?: Failure
 
 	private readonly recorded = new EventEmitter<{ request: [RecordedRequest] }>()
 	private readonly sockets = new Set<Socket>()
 	/** Interaction token to the message that `@original` names. */
 	private readonly originals = new Map<string, string>()
-	private readonly interactions = new Map<string, Json>()
+	private readonly interactions = new Map<string, SentInteraction>()
 	private readonly panel: Stored
 	private readonly http: Bun.Server<Session>
 	private sequence = 0
@@ -130,6 +163,45 @@ export class FakeDiscord {
 		return server.id
 	}
 
+	/** Adds a person to the first server and returns the user id. */
+	addMember(name: string, roles?: string[]) {
+		const server = this.servers[0]!
+		const added = { ...member(roles), user: user(nextId(), name) }
+		server.members.push(added)
+		server.member_count++
+		this.notify(GatewayIntentBits.GuildMembers, GatewayDispatchEvents.GuildMemberAdd, { ...added, guild_id: server.id })
+		return added.user.id
+	}
+
+	/** Adds a role to the first server and returns its id. */
+	addRole(name: string, permissions = '0') {
+		const server = this.servers[0]!
+		const added = role(nextId(), name, permissions)
+		server.roles.push(added)
+		this.notify(GatewayIntentBits.Guilds, GatewayDispatchEvents.GuildRoleCreate, { guild_id: server.id, role: added })
+		return added.id
+	}
+
+	/** Moves a member of the first server to a voice channel. Without `channelId` the member leaves the call. */
+	setVoice(userId: string, channelId: string | null = null) {
+		const server = this.servers[0]!
+		const state = {
+			user_id: userId,
+			channel_id: channelId,
+			session_id: nextId(),
+			deaf: false,
+			mute: false,
+			self_deaf: false,
+			self_mute: false,
+			self_video: false,
+			suppress: false,
+			request_to_speak_timestamp: null,
+		}
+		server.voice_states = server.voice_states.filter(({ user_id }) => user_id !== userId)
+		if (channelId) server.voice_states.push(state)
+		this.notify(GatewayIntentBits.GuildVoiceStates, GatewayDispatchEvents.VoiceStateUpdate, { ...state, guild_id: server.id, member: this.findMember(server, userId) })
+	}
+
 	dispatch(event: string, data: unknown) {
 		if (!this.sockets.size) throw new Error('No bot is connected to the fake Discord')
 		for (const socket of this.sockets) this.emit(socket, event, data)
@@ -137,7 +209,13 @@ export class FakeDiscord {
 
 	/** Sends the interaction to the bot and returns its id, which starts the path of the reply. */
 	interact(interaction: FakeInteraction) {
-		const server = this.servers[0]!
+		const message = this.messageOf(interaction)
+		const channel = this.findChannel(String(message?.channel_id ?? interaction.channel ?? this.servers[0]!.channels[0]!.id))
+		if (!channel) throw new Error('The fake Discord does not have the channel of the interaction')
+		const server = this.findServer(channel.guild_id)!
+		const caller = this.findMember(server, interaction.user ?? this.caller.id)
+		if (!caller) throw new Error(`The fake Discord has no member ${interaction.user}`)
+		if (interaction.roles) caller.roles = interaction.roles
 		const id = nextId()
 		const payload = {
 			id,
@@ -146,9 +224,9 @@ export class FakeDiscord {
 			version: 1,
 			guild_id: server.id,
 			guild: { id: server.id, locale: 'pt-BR', features: [] },
-			channel_id: server.channels[0]!.id,
-			channel: server.channels[0],
-			member: { ...member(), user: this.caller, permissions: interaction.permissions ?? everything },
+			channel_id: channel.id,
+			channel,
+			member: { ...caller, permissions: interaction.permissions ?? everything },
 			app_permissions: everything,
 			locale: 'pt-BR',
 			guild_locale: 'pt-BR',
@@ -156,6 +234,7 @@ export class FakeDiscord {
 			authorizing_integration_owners: { 0: server.id },
 			context: InteractionContextType.Guild,
 			attachment_size_limit: 10_485_760,
+			...message && { message },
 			...this.describe(interaction),
 		}
 		this.interactions.set(id, payload)
@@ -181,8 +260,8 @@ export class FakeDiscord {
 			name,
 			owner_id: nextId(),
 			roles: [role(id, '@everyone', '0'), role(admin, 'Fragment', everything)],
-			channels: [channel(nextId(), 'general')],
-			members: [{ ...member([admin]), user: this.application }],
+			channels: [channel(id, { name: 'general' })],
+			members: [{ ...member([admin]), user: this.application }, { ...member(), user: this.caller }],
 			member_count: 2,
 			joined_at: now(),
 			preferred_locale: 'pt-BR',
@@ -192,7 +271,7 @@ export class FakeDiscord {
 			stickers: [],
 			threads: [],
 			presences: [],
-			voice_states: [],
+			voice_states: [] as Voice[],
 			stage_instances: [],
 			guild_scheduled_events: [],
 			soundboard_sounds: [],
@@ -237,6 +316,25 @@ export class FakeDiscord {
 		return message
 	}
 
+	private findServer(id: string) {
+		return this.servers.find(server => server.id === id)
+	}
+
+	private findChannel(id: string) {
+		return this.servers.flatMap(({ channels }) => channels).find(channel => channel.id === id)
+	}
+
+	private findMember(server: FakeDiscord['servers'][number], id: string) {
+		return server.members.find(({ user }) => user.id === id)
+	}
+
+	/** A component without `messageId` is in the panel message. */
+	private messageOf(interaction: FakeInteraction) {
+		if (!('id' in interaction)) return
+		if (interaction.messageId) return this.findMessage(interaction.messageId)
+		if (interaction.kind !== 'modal') return this.panel
+	}
+
 	private describe(interaction: FakeInteraction) {
 		switch (interaction.kind) {
 			case 'command':
@@ -249,25 +347,22 @@ export class FakeDiscord {
 				}], options)
 				return {
 					type: kind === 'command' ? InteractionType.ApplicationCommand : InteractionType.ApplicationCommandAutocomplete,
-					data: { id: this.commands.find(command => command.name === name)?.id ?? nextId(), name, type: ApplicationCommandType.ChatInput, options: nested },
+					data: { id: this.commands.find(command => command.name === name)?.id ?? nextId(), name, type: ApplicationCommandType.ChatInput, options: nested, resolved: this.resolve(options.map(({ value }) => String(value))) },
 				}
 			}
 			case 'button':
 				return {
 					type: InteractionType.MessageComponent,
-					message: this.findMessage(interaction.messageId ?? this.panel.id),
 					data: { custom_id: interaction.id, component_type: ComponentType.Button },
 				}
 			case 'select':
 				return {
 					type: InteractionType.MessageComponent,
-					message: this.findMessage(interaction.messageId ?? this.panel.id),
-					data: { custom_id: interaction.id, component_type: interaction.type, values: interaction.values, resolved: this.resolve(interaction.type, interaction.values) },
+					data: { custom_id: interaction.id, component_type: interaction.type, values: interaction.values, resolved: this.resolve(interaction.values) },
 				}
 			case 'modal':
 				return {
 					type: InteractionType.ModalSubmit,
-					...interaction.messageId && { message: this.findMessage(interaction.messageId) },
 					data: {
 						custom_id: interaction.id,
 						components: Object.entries(interaction.fields).map(([custom_id, value]) => ({
@@ -279,14 +374,14 @@ export class FakeDiscord {
 		}
 	}
 
-	private resolve(type: SelectType, values: string[]) {
-		switch (type) {
-			case ComponentType.StringSelect: return undefined
-			case ComponentType.RoleSelect: return { roles: byId(values, id => role(id, 'role', '0')) }
-			case ComponentType.ChannelSelect: return { channels: byId(values, id => channel(id, 'channel')) }
-			case ComponentType.UserSelect:
-			case ComponentType.MentionableSelect:
-				return { users: byId(values, id => user(id, 'selected')), members: byId(values, () => member()) }
+	/** The people, roles and channels among the values of an interaction. */
+	private resolve(ids: string[]) {
+		const members = byId(this.servers.flatMap(({ members }) => members), ids, ({ user }) => user.id)
+		return {
+			members,
+			users: Object.fromEntries(Object.entries(members).map(([id, { user }]) => [id, user])),
+			roles: byId(this.servers.flatMap(({ roles }) => roles), ids, ({ id }) => id),
+			channels: byId(this.servers.flatMap(({ channels }) => channels), ids, ({ id }) => id),
 		}
 	}
 
@@ -298,8 +393,18 @@ export class FakeDiscord {
 		this.send(socket, { op: GatewayOpcodes.Dispatch, t: event, s: ++this.sequence, d: data })
 	}
 
+	/** Unlike `dispatch`, accepts that no bot is connected and respects the intents. */
+	private notify(intent: GatewayIntentBits, event: string, data: unknown) {
+		for (const socket of this.sockets) {
+			if (socket.data.intents & intent) this.emit(socket, event, data)
+		}
+	}
+
+	/** Without the GuildMembers intent, Discord sends only the bot in the list of members. */
 	private announce(socket: Socket, server: FakeDiscord['servers'][number]) {
-		if (socket.data.intents & GatewayIntentBits.Guilds) this.emit(socket, GatewayDispatchEvents.GuildCreate, server)
+		if (!(socket.data.intents & GatewayIntentBits.Guilds)) return
+		const members = socket.data.intents & GatewayIntentBits.GuildMembers ? server.members : server.members.filter(({ user }) => user === this.application)
+		this.emit(socket, GatewayDispatchEvents.GuildCreate, { ...server, members })
 	}
 
 	private receive(socket: Socket, { op, d }: { op: GatewayOpcodes, d: Identify }) {
@@ -326,7 +431,15 @@ export class FakeDiscord {
 			case 'GET requests': return Response.json(this.requests)
 			case 'GET identifies': return Response.json(this.identifies)
 			case 'GET messages': return Response.json([...this.messages.values()])
+			case 'GET servers': return Response.json(this.servers)
 			case 'POST servers': return Response.json({ id: this.addServer(body.name) })
+			case 'POST members': return Response.json({ id: this.addMember(body.name, body.roles) })
+			case 'POST roles': return Response.json({ id: this.addRole(body.name, body.permissions) })
+			case 'POST voice': return Response.json(this.setVoice(body.user, body.channel) ?? null)
+			case 'POST failure':
+			case 'DELETE failure':
+				this.failure = body
+				return new Response(null, { status: 204 })
 			case 'POST interactions': return Response.json({ id: this.interact(body) })
 			case 'POST events': return Response.json(this.dispatch(body.event, body.data) ?? null)
 			default: return new Response(null, { status: 404 })
@@ -334,13 +447,15 @@ export class FakeDiscord {
 	}
 
 	private async answer(request: Request, path: string) {
-		const text = await request.text()
-		const body = text ? JSON.parse(text) : undefined
+		const body = await readBody(request)
 		const { method } = request
 		const { host, searchParams } = new URL(request.url)
 		const recorded = { method, path, body }
 		this.requests.push(recorded)
 		this.recorded.emit('request', recorded)
+		if (this.failure?.method === method && new RegExp(this.failure.path).test(path)) {
+			return Response.json({ code: RESTJSONErrorCodes.MissingPermissions, message: 'Missing Permissions' }, { status: 403 })
+		}
 		if (method === 'GET' && path === '/gateway/bot') {
 			return Response.json({
 				url: `ws://${host}/gateway`,
@@ -352,15 +467,76 @@ export class FakeDiscord {
 		if (root === 'applications' && section === 'commands') return this.answerCommand(method, item, body)
 		if (root === 'interactions' && item === 'callback') return this.answerCallback(owner!, body, searchParams.get('with_response') === 'true')
 		if (root === 'webhooks') {
-			const original = this.originals.get(section!)
-			return this.answerMessage(method, last === '@original' ? original : last, body)
+			const interaction = this.interactions.values().find(({ token }) => token === section)
+			return this.answerMessage(method, last === '@original' ? this.originals.get(section!) : last, body, { channel_id: interaction?.channel_id })
 		}
-		if (root === 'channels' && section === 'messages') return this.answerMessage(method, item, body, { channel_id: owner })
+		if (root === 'channels') return this.answerChannel(method, owner!, section, item, body)
+		if (root === 'guilds') return this.answerServer(method, owner!, section, item, body)
+		if (root === 'users') {
+			const found = this.servers.flatMap(({ members }) => members).find(({ user }) => user.id === owner)
+			return found ? Response.json(found.user) : this.missing(RESTJSONErrorCodes.UnknownUser)
+		}
 		return this.missing()
 	}
 
-	private missing() {
-		return Response.json({ code: 0, message: '404: Not Found' }, { status: 404 })
+	private missing(code: RESTJSONErrorCodes = RESTJSONErrorCodes.GeneralError) {
+		return Response.json({ code, message: '404: Not Found' }, { status: 404 })
+	}
+
+	private answerServer(method: string, id: string, section: string | undefined, item: string | undefined, body: Json) {
+		const server = this.findServer(id)
+		if (!server) return this.missing(RESTJSONErrorCodes.UnknownGuild)
+		switch (`${method} ${section}`) {
+			case 'GET channels': return Response.json(server.channels)
+			case 'POST channels': {
+				const created = channel(id, body)
+				server.channels.push(created)
+				this.notify(GatewayIntentBits.Guilds, GatewayDispatchEvents.ChannelCreate, created)
+				return Response.json(created, { status: 201 })
+			}
+			case 'GET members': {
+				const found = this.findMember(server, item!)
+				return found ? Response.json(found) : this.missing(RESTJSONErrorCodes.UnknownMember)
+			}
+			case 'GET roles': {
+				const found = server.roles.find(role => role.id === item)
+				return found ? Response.json(found) : this.missing(RESTJSONErrorCodes.UnknownRole)
+			}
+			default: return this.missing()
+		}
+	}
+
+	private answerChannel(method: string, id: string, section: string | undefined, item: string | undefined, body: Json) {
+		const channel = this.findChannel(id)
+		if (!channel) return this.missing(RESTJSONErrorCodes.UnknownChannel)
+		if (section === 'messages') return this.answerMessage(method, item, body, { channel_id: id })
+		if (section === 'permissions') {
+			const others = channel.permission_overwrites.filter(overwrite => overwrite.id !== item)
+			this.editChannel(channel, { permission_overwrites: method === 'PUT' ? [...others, { ...body, id: item }] : others })
+			return new Response(null, { status: 204 })
+		}
+		if (section) return this.missing()
+		if (method === 'PATCH') this.editChannel(channel, body)
+		if (method === 'DELETE') this.deleteChannel(channel)
+		return Response.json(channel)
+	}
+
+	private editChannel(channel: Channel, body: Json) {
+		Object.assign(channel, body)
+		this.notify(GatewayIntentBits.Guilds, GatewayDispatchEvents.ChannelUpdate, channel)
+	}
+
+	/** Takes the messages of the channel with it and disconnects who is in the call. */
+	private deleteChannel(channel: Channel) {
+		const server = this.findServer(channel.guild_id)!
+		server.channels = server.channels.filter(item => item !== channel)
+		for (const message of this.messages.values()) {
+			if (message.channel_id === channel.id) this.messages.delete(message.id)
+		}
+		this.notify(GatewayIntentBits.Guilds, GatewayDispatchEvents.ChannelDelete, channel)
+		for (const { user_id, channel_id } of server.voice_states) {
+			if (channel_id === channel.id) this.setVoice(user_id)
+		}
 	}
 
 	private createCommand(body: Json): Stored {
@@ -398,12 +574,14 @@ export class FakeDiscord {
 		return Response.json(Object.assign(command, body))
 	}
 
-	private answerMessage(method: string, id = '', body: Json, extra?: Json) {
+	private answerMessage(method: string, id = '', body: Json, extra: Json) {
 		if (method === 'POST') return Response.json(this.createMessage(body, extra))
 		const message = method === 'PATCH' ? this.editMessage(id, body) : this.messages.get(id)
-		if (!message) return this.missing()
+		if (!message) return this.missing(RESTJSONErrorCodes.UnknownMessage)
 		if (method !== 'DELETE') return Response.json(message)
 		this.messages.delete(message.id)
+		const { guild_id } = this.findChannel(String(message.channel_id))!
+		this.notify(GatewayIntentBits.GuildMessages, GatewayDispatchEvents.MessageDelete, { id: message.id, channel_id: message.channel_id, guild_id })
 		return new Response(null, { status: 204 })
 	}
 
@@ -411,7 +589,7 @@ export class FakeDiscord {
 		const interaction = this.interactions.get(id)
 		if (!interaction) return this.missing()
 		const message = this.applyCallback(interaction, type, data)
-		if (message) this.originals.set(String(interaction.token), message.id)
+		if (message) this.originals.set(interaction.token, message.id)
 		if (!withResponse) return new Response(null, { status: 204 })
 		return Response.json({
 			interaction: { id, type: interaction.type, response_message_id: message?.id },
@@ -419,15 +597,16 @@ export class FakeDiscord {
 		})
 	}
 
-	private applyCallback(interaction: Json, type: InteractionResponseType, data: Json) {
+	private applyCallback(interaction: SentInteraction, type: InteractionResponseType, data: Json) {
 		const source = interaction.message as Stored | undefined
 		switch (type) {
 			case InteractionResponseType.ChannelMessageWithSource:
 			case InteractionResponseType.DeferredChannelMessageWithSource: {
 				const loading = type === InteractionResponseType.DeferredChannelMessageWithSource ? MessageFlags.Loading : 0
 				return this.createMessage(data, {
+					channel_id: interaction.channel_id,
 					flags: Number(data.flags ?? 0) | loading,
-					interaction_metadata: { id: interaction.id, type: interaction.type, user: this.caller, authorizing_integration_owners: {} },
+					interaction_metadata: { id: interaction.id, type: interaction.type, user: interaction.member.user, authorizing_integration_owners: {} },
 				})
 			}
 			case InteractionResponseType.UpdateMessage: return this.editMessage(source!.id, data)

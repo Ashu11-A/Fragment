@@ -1,0 +1,8 @@
+{
+	// `bun test` run from the root reads the decorator flags only from here. Each workspace has its own type check.
+	"compilerOptions": {
+		"experimentalDecorators": true,
+		"emitDecoratorMetadata": true
+	},
+	"files": []
+}

@@ -1,0 +1,52 @@
+{
+	"components": {
+		"button": [
+			"/ticket/AddSelect",
+			"/ticket/Category",
+			"/ticket/Claim",
+			"/ticket/Close",
+			"/ticket/Close-With-Question",
+			"/ticket/Config",
+			"/ticket/Delete",
+			"/ticket/DeleteTemplate",
+			"/ticket/MoreDetails",
+			"/ticket/Open",
+			"/ticket/Panel",
+			"/ticket/Save",
+			"/ticket/SetButton",
+			"/ticket/SetModal",
+			"/ticket/SetSelect",
+			"/ticket/Switch",
+			"/ticket/Transcript",
+			"/ticket/setColor",
+			"/ticket/setDescription",
+			"/ticket/setImage",
+			"/ticket/setThumbnail",
+			"/ticket/setTitle"
+		],
+		"modal": [
+			"/ticket/AddSelect",
+			"/ticket/Close-Question-Submit",
+			"/ticket/ModalOpen",
+			"/ticket/MoreDetails",
+			"/ticket/setColor",
+			"/ticket/setDescription",
+			"/ticket/setImage",
+			"/ticket/setThumbnail",
+			"/ticket/setTitle"
+		],
+		"select.string": [
+			"/ticket/EditSelectMenu",
+			"/ticket/PanelSelect",
+			"/ticket/SelectCategory",
+			"/ticket/SelectMenu"
+		]
+	},
+	"tables": [
+		"ticket_guilds",
+		"ticket_configs",
+		"ticket_templates",
+		"ticket_tickets",
+		"ticket_claims"
+	]
+}
