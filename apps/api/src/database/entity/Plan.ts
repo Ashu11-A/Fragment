@@ -22,9 +22,17 @@ export class Plan extends BaseEntity {
 	@Column({ type: 'int', nullable: true })
 	maxPlugins!: number | null
 
-	/** Of each bot. */
+	/** Of each new bot, and the smallest choice. */
 	@Column({ type: 'int' })
 	memoryMb!: number
+
+	/** Largest choice for a bot. Null when the memory is fixed. */
+	@Column({ type: 'int', nullable: true })
+	maxMemoryMb!: number | null
+
+	/** Over the bots switched on. Null without a total. */
+	@Column({ type: 'int', nullable: true })
+	totalMemoryMb!: number | null
 
 	/** Of each bot. */
 	@Column({ type: 'int' })

@@ -1,5 +1,6 @@
 import { clsx } from 'clsx'
 import type { Outputs } from '../../shared/api'
+import { formatMemory } from '../../shared/memory'
 import { ErrorState } from '../../shared/ui/ErrorState'
 import { Skeleton } from '../../shared/ui/Skeleton'
 import { useAccount, usePlans } from './useAccount'
@@ -13,7 +14,8 @@ const rows: { label: string, describe: (plan: Plan) => string | number }[] = [
 	{ label: 'Preço por mês', describe: ({ price }) => price === null ? 'preço ainda não definido' : currency.format(price / 100) },
 	{ label: 'Bots', describe: ({ maxBots }) => limit(maxBots) },
 	{ label: 'Plugins gratuitos por bot', describe: ({ maxPlugins }) => limit(maxPlugins) },
-	{ label: 'Memória por bot', describe: ({ memoryMb }) => memoryMb < 1024 ? `${memoryMb} MB` : `${memoryMb / 1024} GB` },
+	{ label: 'Memória por bot', describe: ({ memoryMb, maxMemoryMb }) => maxMemoryMb === null ? formatMemory(memoryMb) : `até ${formatMemory(maxMemoryMb)}` },
+	{ label: 'Memória total dos bots ligados', describe: ({ totalMemoryMb }) => totalMemoryMb === null ? 'sem limite separado' : formatMemory(totalMemoryMb) },
 	{ label: 'CPU por bot', describe: ({ cpu }) => cpu === 1 ? '1 núcleo' : `${cpu} núcleos` },
 ]
 

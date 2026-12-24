@@ -17,6 +17,7 @@ import { Setting } from './entity/Setting'
 import { User } from './entity/User'
 import { Distribution1766534400000 } from './migration/Distribution'
 import { Initial1766448000000 } from './migration/Initial'
+import { Memory1766620800000 } from './migration/Memory'
 import { seedPlans, seedRuntime } from './seeder'
 
 /** `timezone` only tells mysql2 how to convert dates. The dates that the database itself writes follow the session. */
@@ -34,7 +35,7 @@ export const dataSource = new DataSource({
 	url: config.databaseUrl,
 	timezone: 'Z',
 	entities: [Activity, Bot, BotPlugin, File, Identity, Key, Node, Plan, Plugin, PluginRelease, Runtime, Session, Setting, User],
-	migrations: [Initial1766448000000, Distribution1766534400000],
+	migrations: [Initial1766448000000, Distribution1766534400000, Memory1766620800000],
 	migrationsRun: true,
 	synchronize: false,
 })

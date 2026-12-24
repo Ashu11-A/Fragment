@@ -23,6 +23,10 @@ export function useBotLanguage(id: number) {
 	return useMutation(api.bots.setLanguage.mutationOptions({ onSuccess: () => refresh(id) }))
 }
 
+export function useBotMemory(id: number) {
+	return useMutation(api.bots.setMemory.mutationOptions({ onSuccess: () => refresh(id) }))
+}
+
 /** Creates the variable or replaces its value. */
 export function useBotVariable(id: number) {
 	return useMutation(api.bots.setVariable.mutationOptions({ onSuccess: () => refresh(id) }))
@@ -32,4 +36,5 @@ export function useBotVariable(id: number) {
 export const refresh = (id: number) => Promise.all([
 	queryClient.invalidateQueries(api.bots.get.queryFilter({ id })),
 	queryClient.invalidateQueries(api.bots.list.queryFilter()),
+	queryClient.invalidateQueries(api.billing.memory.queryFilter()),
 ])

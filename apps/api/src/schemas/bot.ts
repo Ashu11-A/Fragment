@@ -1,6 +1,7 @@
 import { variable } from '@fragment/protocol/manifest'
 import { z } from 'zod'
 import type { BotStatus } from '../types/bot'
+import { memoryOutput } from './billing'
 
 export const botInput = z.object({ id: z.int() })
 
@@ -8,6 +9,8 @@ export const createBotInput = z.object({
 	name: z.string().trim().min(1, 'Dê um nome ao bot.').max(64, 'Use no máximo 64 caracteres.'),
 	/** Discord token. */
 	token: z.string().trim().min(1, 'Informe o token do bot no Discord.').max(256, 'Este token é longo demais.'),
+	/** Without it, the one of the plan. `Entitlements` checks the value. */
+	memoryMb: z.int().optional(),
 })
 
 /** The limit keeps the encrypted text inside the column. */
@@ -31,6 +34,9 @@ export const botPluginInput = removePluginInput.extend({
 /** Language of Discord, such as `pt-BR`, `fr` or `es-419`. */
 export const languageInput = z.object({ language: z.string().regex(/^[a-z]{2}(-([A-Z]{2}|\d{3}))?$/, 'Idioma inválido.') })
 
+/** `Entitlements` checks the value. */
+export const memoryInput = z.object({ memoryMb: z.int() })
+
 export const createBotOutput = z.object({ id: z.int() })
 
 const botSummary = z.object({
@@ -50,6 +56,9 @@ export const botsOutput = z.array(botSummary)
 
 export const botOutput = botSummary.extend({
 	language: z.string(),
+	memoryMb: z.int(),
+	/** Of the owner. */
+	memory: memoryOutput,
 	variables: z.array(z.object({
 		plugin: z.string(),
 		name: z.string(),

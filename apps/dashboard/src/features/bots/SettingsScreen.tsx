@@ -1,11 +1,12 @@
 import { useState } from 'react'
 import { errorMessage } from '../../shared/api'
+import { MemoryField } from '../../shared/MemoryField'
 import { Button } from '../../shared/ui/Button'
 import { Confirmation } from '../../shared/ui/Confirmation'
 import { inputClass } from '../../shared/ui/Field'
 import { Notice } from '../../shared/ui/Notice'
 import { languages } from './languages'
-import { useBot, useBotLanguage } from './useBot'
+import { useBot, useBotLanguage, useBotMemory } from './useBot'
 import { useBotDeletion } from './useBotList'
 import { VariableSection } from './VariableSection'
 
@@ -13,6 +14,7 @@ export function SettingsScreen({ botId }: { botId: number }) {
 	return (
 		<div className="max-w-3xl space-y-10">
 			<LanguageSection botId={botId} />
+			<MemorySection botId={botId} />
 			<VariableSection botId={botId} />
 			<DeletionSection botId={botId} />
 		</div>
@@ -41,6 +43,35 @@ function LanguageSection({ botId }: { botId: number }) {
 				<Button type="submit" disabled={isPending}>Salvar idioma</Button>
 			</form>
 			{isSuccess && <Notice tone="success" className="mt-4">Idioma salvo.</Notice>}
+			{error && <Notice tone="error" className="mt-4">{errorMessage(error)}</Notice>}
+		</section>
+	)
+}
+
+function MemorySection({ botId }: { botId: number }) {
+	const { enabled, memoryMb, memory } = useBot(botId)
+	const { mutate, isPending, isSuccess, error } = useBotMemory(botId)
+	if (!memory) return null
+	return (
+		<section>
+			<h2 className="font-semibold">Recursos</h2>
+			<p className="mt-1 text-sm text-muted-foreground">
+				Quanto o bot pode usar no servidor.
+				{enabled && ' Ele está ligado e reinicia quando você salva a memória.'}
+			</p>
+			<form
+				className="mt-4 space-y-4"
+				onSubmit={event => {
+					event.preventDefault()
+					mutate({ id: botId, memoryMb: Number(new FormData(event.currentTarget).get('memoryMb')) })
+				}}
+			>
+				<div className="sm:w-72">
+					<MemoryField memory={memory} defaultValue={memoryMb} />
+				</div>
+				<Button type="submit" disabled={isPending}>Salvar memória</Button>
+			</form>
+			{isSuccess && <Notice tone="success" className="mt-4">Memória salva.</Notice>}
 			{error && <Notice tone="error" className="mt-4">{errorMessage(error)}</Notice>}
 		</section>
 	)

@@ -44,28 +44,24 @@ class Fleet {
 		return this.statuses.get(botId)
 	}
 
-	/** Connected node out of maintenance with the most free memory: what it has minus the plans of its bots. */
+	/** Connected node out of maintenance with the most free memory: what it has minus the memory of its bots. */
 	async chooseNode(manager: EntityManager, memoryMb: number) {
 		// Locked until the new bot is saved: two creations could take the same free memory.
 		const nodes = await manager.find(Node, {
 			where: { id: In([...this.nodes.keys()]), maintenance: false },
 			lock: { mode: 'pessimistic_write' },
 		})
-		const plans = await manager.createQueryBuilder(Bot, 'bot')
-			// A hidden bot takes memory until its node removes it.
-			.withDeleted()
-			.innerJoin('bot.user', 'user')
-			.innerJoin('user.plan', 'plan')
-			.select('bot.nodeId', 'nodeId')
-			.addSelect('SUM(plan.memoryMb)', 'memoryMb')
-			.groupBy('bot.nodeId')
-			.getRawMany<{ nodeId: number, memoryMb: string }>()
-		const used = new Map(plans.map(item => [item.nodeId, Number(item.memoryMb)]))
-		const [best] = nodes
-			.map(({ id, memoryMb: total }) => ({ id, free: total! - (used.get(id) ?? 0) }))
-			.sort((a, b) => b.free - a.free)
+		const [best] = (await this.measureFree(manager, nodes)).sort((a, b) => b.free - a.free)
 		if (best && best.free >= memoryMb) return best.id
 		throw new TRPCError({ code: 'PRECONDITION_FAILED', message: 'Nenhum node tem espaço para este bot agora. Tente de novo mais tarde.' })
+	}
+
+	/** Refuses more memory for a bot than its node has free. The bot cannot move to another node. */
+	async claimMemory(manager: EntityManager, nodeId: number, addedMb: number) {
+		const nodes = await manager.find(Node, { where: { id: nodeId }, lock: { mode: 'pessimistic_write' } })
+		const [node] = await this.measureFree(manager, nodes)
+		if (node!.free >= addedMb) return
+		throw new TRPCError({ code: 'PRECONDITION_FAILED', message: 'O node deste bot não tem memória livre para este aumento. Escolha um valor menor ou tente de novo mais tarde.' })
 	}
 
 	/** Connected node that will inspect a file. One in maintenance serves when there is no other. */
@@ -216,6 +212,19 @@ class Fleet {
 		return result
 	}
 
+	/** What each node has minus the memory of its bots. The nodes have to be locked. */
+	private async measureFree(manager: EntityManager, nodes: Node[]) {
+		const sums = await manager.createQueryBuilder(Bot, 'bot')
+			// A hidden bot takes memory until its node removes it.
+			.withDeleted()
+			.select('bot.nodeId', 'nodeId')
+			.addSelect('SUM(bot.memoryMb)', 'memoryMb')
+			.groupBy('bot.nodeId')
+			.getRawMany<{ nodeId: number, memoryMb: string }>()
+		const used = new Map(sums.map(item => [item.nodeId, Number(item.memoryMb)]))
+		return nodes.map(({ id, memoryMb: total }) => ({ id, free: total! - (used.get(id) ?? 0) }))
+	}
+
 	private requestRemoval(id: number, nodeId: number) {
 		this.nodes.get(nodeId)?.request({ method: 'instance.remove', params: { botId: id, deleteData: true } }, async error => {
 			if (error) return
@@ -291,14 +300,14 @@ class Fleet {
 		}
 	}
 
-	private async spec({ id, generation, enabled, credentialVersion, user: { plan } }: Bot, { image }: Runtime): Promise<InstanceSpec> {
+	private async spec({ id, generation, enabled, memoryMb, credentialVersion, user: { plan } }: Bot, { image }: Runtime): Promise<InstanceSpec> {
 		const plugins = await BotPlugin.find({ where: { botId: id }, relations: { plugin: true, release: true } })
 		return {
 			botId: id,
 			generation,
 			state: enabled ? 'running' : 'stopped',
 			image,
-			memoryMb: plan.memoryMb,
+			memoryMb,
 			cpu: plan.cpu,
 			credential: vault.credential(id, credentialVersion),
 			plugins: plugins.map(({ plugin: { key }, release: { version, sha256, signature } }) => ({ key, version, sha256, signature: signature!, url: fileUrl(sha256) })),

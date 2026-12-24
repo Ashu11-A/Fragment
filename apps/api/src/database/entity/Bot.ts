@@ -26,6 +26,10 @@ export class Bot extends BaseEntity {
 	@Column({ type: 'int', default: 1 })
 	generation!: number
 
+	/** Of the container. */
+	@Column({ type: 'int', default: 512 })
+	memoryMb!: number
+
 	/** Part of the credential of the bot. Raising it revokes the previous one. */
 	@Column({ type: 'int', default: 1 })
 	credentialVersion!: number

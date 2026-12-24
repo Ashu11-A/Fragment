@@ -10,6 +10,7 @@ import { removePlugin } from './plugins/remove'
 import { updatePlugin } from './plugins/update'
 import { restart } from './restart'
 import { setLanguage } from './setLanguage'
+import { setMemory } from './setMemory'
 import { setVariable } from './setVariable'
 import { start } from './start'
 import { stop } from './stop'
@@ -26,6 +27,7 @@ export const bots = createRouter({
 	removePlugin,
 	restart,
 	setLanguage,
+	setMemory,
 	setVariable,
 	start,
 	stop,

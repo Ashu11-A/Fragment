@@ -10,9 +10,9 @@ export const create = userProcedure.input(createBotInput).output(createBotOutput
 	const userId = ctx.user.id
 	// Each query has to see what another creation saved while this one waited for the locks.
 	const { id } = await dataSource.transaction('READ COMMITTED', async manager => {
-		const { memoryMb } = await entitlements.claimBot(manager, userId)
+		const memoryMb = await entitlements.claimBot(manager, userId, input.memoryMb)
 		const nodeId = await fleet.chooseNode(manager, memoryMb)
-		return manager.save(Bot, { name: input.name, token: vault.encrypt(input.token), userId, nodeId })
+		return manager.save(Bot, { name: input.name, token: vault.encrypt(input.token), memoryMb, userId, nodeId })
 	})
 	await fleet.apply(id)
 	return { id }

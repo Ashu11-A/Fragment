@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { fleet } from '../../src/services/fleet'
+import { capacity } from '../../src/services/capacity'
 import { botProcedure } from '../../src/trpc'
 
-export const start = botProcedure.output(z.void()).mutation(({ ctx }) => fleet.change({ id: ctx.bot.id }, { enabled: true }))
+export const start = botProcedure.output(z.void()).mutation(({ ctx }) => capacity.start(ctx.bot))

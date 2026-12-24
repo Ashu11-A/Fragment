@@ -33,7 +33,13 @@ export function PlanDialog({ user, plans, onClose }: PlanDialogProps) {
 				>
 					{plans.map(({ id, name }) => <option key={id} value={id}>{name}</option>)}
 				</select>
-				<p className="mt-3 text-sm text-muted-foreground">Os bots ligados reiniciam com a memória e a CPU do novo plano.</p>
+				<p className="mt-3 text-sm text-muted-foreground">
+					{plan.maxMemoryMb === null
+						? 'Os bots ligados reiniciam com a memória e a CPU do novo plano.'
+						: 'Os bots ligados reiniciam com a CPU do novo plano e mantêm a memória que já têm.'}
+					{' '}
+					Os que passam dos limites do novo plano são desligados, sem perder dados.
+				</p>
 				{error && <Notice tone="error" className="mt-4">{errorMessage(error)}</Notice>}
 				<div className="mt-6 flex flex-wrap justify-end gap-2">
 					<Button variant="secondary" onClick={onClose}>Cancelar</Button>
