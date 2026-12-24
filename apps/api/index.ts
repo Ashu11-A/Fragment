@@ -4,6 +4,7 @@ import fastify, { type FastifyError, type FastifyRequest } from 'fastify'
 import { router, type AppRouter } from './routes'
 import { oauth } from './routes/auth/oauth'
 import { config } from './src/config'
+import { dashboard } from './src/dashboard'
 import { dataSource, openDatabase } from './src/database/datasource'
 import { gateway } from './src/gateway'
 import { startCleanup } from './src/jobs/cleanup'
@@ -30,6 +31,7 @@ app.setNotFoundHandler((_request, reply) => reply.code(404).send({ message: 'End
 await app.register(cookie)
 await app.register(oauth)
 await app.register(gateway)
+await app.register(dashboard)
 await app.register(fastifyTRPCPlugin, {
 	prefix: '/trpc',
 	trpcOptions: {

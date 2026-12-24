@@ -29,4 +29,6 @@ export interface Config {
 	discord: OAuthClient
 	google: OAuthClient
 	adminDiscordId: string
+	/** Folder with the built dashboard. */
+	dashboardPath: string
 }

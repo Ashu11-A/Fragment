@@ -1,0 +1,11 @@
+{
+	"extends": "../../tsconfig.base.json",
+	"compilerOptions": {
+		"lib": ["ESNext", "DOM", "DOM.Iterable"],
+		"jsx": "react-jsx",
+		"types": ["bun", "vite/client"],
+		// The type of the API router reaches its entities, which have decorators.
+		"experimentalDecorators": true
+	},
+	"include": ["src", "vite.config.ts"]
+}

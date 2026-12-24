@@ -21,9 +21,13 @@ bun run typecheck
 bun test
 bun run generate   # depois de mudar packages/protocol/src; versione o resultado
 cargo test         # em apps/daemon
+bun run dev        # em apps/dashboard; encaminha /trpc e /auth para a API na porta 3000
+bun run build      # em apps/dashboard; a API serve o resultado
 ```
 
 O Rust gera os tipos a partir de `packages/protocol/schema/`. Mudou uma mensagem? Atualize também `packages/protocol/fixtures/`, lido pelos testes dos dois lados.
+
+O `dev` e o `build` do painel geram `apps/dashboard/src/routeTree.gen.ts` a partir de `src/routes/`. Versione o resultado e não o edite.
 
 TypeORM fica na linha 0.3, porque os plugins existentes importam essa versão diretamente.
 

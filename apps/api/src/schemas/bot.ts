@@ -11,7 +11,10 @@ export const createBotInput = z.object({
 })
 
 export const variableInput = z.object({
-	plugin: pluginKey,
+	plugin: z.string().refine(
+		key => pluginKey.safeParse(key).success,
+		'Na chave do plugin, use no máximo 64 caracteres: letras minúsculas sem acento, números e hífens, como em meu-plugin.',
+	),
 	name: z.string().min(1).max(128, 'Use no máximo 128 caracteres no nome.'),
 	/** The limit keeps the encrypted text inside the column. */
 	value: z.string().max(8000, 'Use no máximo 8.000 caracteres no valor.'),

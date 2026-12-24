@@ -2,7 +2,7 @@ use std::{
 	fs,
 	io::{BufRead, BufReader, Write},
 	net::TcpListener,
-	path::Path,
+	path::{Path, PathBuf},
 	sync::{Arc, Mutex},
 	thread,
 };
@@ -73,24 +73,35 @@ fn spec(url: &str, generation: u64, signer: &Ed25519KeyPair, signed_version: &st
 	.unwrap()
 }
 
+/// An empty data folder, one for each test.
+fn folder(name: &str) -> PathBuf {
+	let folder = Path::new(env!("CARGO_TARGET_TMPDIR")).join(name);
+	let _ = fs::remove_dir_all(&folder);
+	folder
+}
+
+fn artifacts(folder: &Path, url: &str) -> Artifacts {
+	let config = Config {
+		api: url.into(),
+		token: "token".into(),
+	};
+	Artifacts::new(folder, &config).unwrap()
+}
+
+fn public_key(signer: &Ed25519KeyPair) -> HelloResultPublicKeysItem {
+	let public_key = BASE64_STANDARD.encode(signer.public_key());
+	HelloResultPublicKeysItem::try_from(public_key).unwrap()
+}
+
 #[tokio::test]
 async fn refuses_changed_files() {
-	let folder = Path::new(env!("CARGO_TARGET_TMPDIR")).join("artifact");
-	let _ = fs::remove_dir_all(&folder);
+	let folder = folder("artifact");
 	let content = Arc::new(Mutex::new(CHANGED));
 	let url = serve(content.clone());
-	let artifacts = Artifacts::new(
-		&folder,
-		&Config {
-			api: url.clone(),
-			token: "token".into(),
-		},
-	)
-	.unwrap();
+	let artifacts = artifacts(&folder, &url);
 	let signer = Ed25519KeyPair::generate().unwrap();
 	let stranger = Ed25519KeyPair::generate().unwrap();
-	let public_key = BASE64_STANDARD.encode(signer.public_key());
-	let keys = [HelloResultPublicKeysItem::try_from(public_key).unwrap()];
+	let keys = [public_key(&signer)];
 	let refused = async |spec: InstanceSpec, reason: &str| {
 		let error = artifacts.install(&spec, &keys).await.unwrap_err();
 		assert!(format!("{error:#}").contains(reason), "{error:#}");
@@ -114,4 +125,30 @@ async fn refuses_changed_files() {
 		fs::write(file.unwrap().path(), CHANGED).unwrap();
 	}
 	refused(spec(&url, 5, &signer, "1.0.0"), "sha256").await;
+}
+
+#[tokio::test]
+async fn keeps_used_generations() {
+	let folder = folder("generations");
+	let url = serve(Arc::new(Mutex::new(GOOD)));
+	let artifacts = artifacts(&folder, &url);
+	let signer = Ed25519KeyPair::generate().unwrap();
+	let keys = [public_key(&signer)];
+	let mut specs = Vec::new();
+	for generation in 1..=3 {
+		let spec = spec(&url, generation, &signer, "1.0.0");
+		artifacts.install(&spec, &keys).await.unwrap();
+		specs.push(spec);
+	}
+	let [old, fallback, running] = specs.try_into().unwrap();
+
+	artifacts
+		.prune_plugins(running.bot_id, &[running.generation, fallback.generation])
+		.unwrap();
+
+	let plugin =
+		|spec: &InstanceSpec| folder.join(format!("plugins/1/{}/base.js", spec.generation));
+	assert_eq!(fs::read_to_string(plugin(&running)).unwrap(), GOOD);
+	assert_eq!(fs::read_to_string(plugin(&fallback)).unwrap(), GOOD);
+	assert!(!plugin(&old).exists());
 }

@@ -11,6 +11,7 @@
 	},
 	"dependencies": {
 		"@fastify/cookie": "11.1.6",
+		"@fastify/static": "11.0.0",
 		"@fastify/websocket": "11.3.8",
 		"@fragment/protocol": "workspace:*",
 		"@trpc/server": "11.37.2",

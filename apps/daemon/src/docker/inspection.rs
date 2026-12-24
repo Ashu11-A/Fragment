@@ -3,7 +3,7 @@ use std::path::Path;
 use anyhow::{Context, Result, anyhow, bail, ensure};
 use bollard::{
 	errors::Error,
-	models::{ContainerCreateBody, HostConfig, HostConfigLogConfig, Mount, MountType},
+	models::{ContainerCreateBody, HostConfig, Mount, MountType},
 	query_parameters::{CreateContainerOptionsBuilder, LogsOptionsBuilder},
 };
 use futures_util::TryStreamExt;
@@ -11,7 +11,7 @@ use tokio::time::{Instant, timeout_at};
 
 use super::{
 	Docker,
-	container::{DATA, MEBIBYTE, PROCESSES, USER},
+	container::{DATA, MEBIBYTE, PROCESSES, USER, log_limit},
 };
 use crate::protocol::Manifest;
 
@@ -103,17 +103,7 @@ fn body(image: &str, file: &Path) -> Result<ContainerCreateBody> {
 			network_mode: Some("none".into()),
 			// Replaces the volume that the image declares, which would outlive the container.
 			tmpfs: Some([(DATA.into(), "size=16m".into())].into()),
-			// A plugin that prints without stopping does not fill the disk of the node.
-			log_config: Some(HostConfigLogConfig {
-				typ: Some("json-file".into()),
-				config: Some(
-					[
-						("max-size".into(), "1m".into()),
-						("max-file".into(), "2".into()),
-					]
-					.into(),
-				),
-			}),
+			log_config: Some(log_limit()),
 			mounts: Some(vec![Mount {
 				typ: Some(MountType::BIND),
 				source: Some(file.into()),

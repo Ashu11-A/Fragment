@@ -11,6 +11,9 @@ import { Setting } from '../database/entity/Setting'
 import type { ActivityRecord, BotLink, FleetEvents, InstanceLog, InstanceStats, InstanceStatus, NodeLink } from '../types/gateway'
 import { vault } from './vault'
 
+/** Same limit that the bot applies to its own records. A reason in `ready` comes without one. */
+const MAX_MESSAGE_LENGTH = 2000
+
 /** Nodes and bots connected now, and the only way to a daemon. */
 class Fleet {
 	readonly events = new EventEmitter<FleetEvents>()
@@ -164,8 +167,9 @@ class Fleet {
 		else await this.confirm(botId)
 	}
 
-	async record(botId: number, { at, ...content }: ActivityRecord) {
-		this.events.emit('activity', await Activity.save({ ...content, botId, at: new Date(at) }))
+	async record(botId: number, { at, message, ...content }: ActivityRecord) {
+		const activity = await Activity.save({ ...content, message: message.slice(0, MAX_MESSAGE_LENGTH), botId, at: new Date(at) })
+		this.events.emit('activity', activity)
 	}
 
 	/** One read and send at a time, so that an older state never arrives after a newer one. */

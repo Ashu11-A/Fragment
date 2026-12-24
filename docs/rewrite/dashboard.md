@@ -17,7 +17,7 @@ React + Vite + TanStack Router e Query + tRPC. Painel do cliente, dos criadores 
 ```
 apps/dashboard/src/
   routes/       arquivos finos: permissão, carregamento e página
-  features/     auth, bots, store, publishing, billing, nodes, admin
+  features/     auth, bots, store, publishing, billing, nodes, admin, layout
   shared/ui/    cores, componentes base, confirmação, avisos, esqueleto, paginação
   shared/api.ts cliente tRPC
 ```

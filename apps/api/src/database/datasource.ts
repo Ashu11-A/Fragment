@@ -1,3 +1,4 @@
+import { createPool, type PoolOptions } from 'mysql2'
 import { DataSource } from 'typeorm'
 import { config } from '../config'
 import { Activity } from './entity/Activity'
@@ -11,9 +12,18 @@ import { User } from './entity/User'
 import { Initial1766448000000 } from './migration/Initial'
 import { seedPlans } from './seeder'
 
+/** `timezone` only tells mysql2 how to convert dates. The dates that the database itself writes follow the session. */
+function createUtcPool(options: PoolOptions) {
+	const pool = createPool(options)
+	pool.on('connection', connection => connection.query("SET time_zone = '+00:00'"))
+	return pool
+}
+
 export const dataSource = new DataSource({
 	type: 'mariadb',
 	connectorPackage: 'mysql2',
+	// TypeORM opens the first connection before it gives access to the pool.
+	driver: { createPool: createUtcPool },
 	url: config.databaseUrl,
 	timezone: 'Z',
 	entities: [Activity, Bot, Identity, Node, Plan, Session, Setting, User],

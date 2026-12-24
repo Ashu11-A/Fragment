@@ -1,0 +1,88 @@
+@import 'tailwindcss';
+
+/* The dark palette of the previous dashboard. Hues are the same; lightness changed where text had less than 4.5:1 of contrast. */
+@theme {
+	--color-*: initial;
+
+	--color-background: oklch(0.235 0.018 270);
+	--color-foreground: oklch(0.96 0.005 270);
+	--color-card: oklch(0.265 0.018 270);
+	--color-muted: oklch(0.28 0.015 270);
+	--color-muted-foreground: oklch(0.72 0.02 270);
+	--color-secondary: oklch(0.3 0.018 270);
+	--color-accent: oklch(0.34 0.04 274);
+	--color-sidebar: oklch(0.215 0.018 270);
+	--color-sidebar-active: oklch(0.3 0.04 274);
+	--color-border: oklch(0.32 0.015 270);
+	--color-input: oklch(0.21 0.015 270);
+	--color-ring: oklch(0.74 0.13 274);
+	--color-overlay: oklch(0 0 0 / 60%);
+
+	/* `primary` and `destructive` go behind white text; the `-text` ones are for text and icons on the other surfaces. */
+	--color-primary: oklch(0.57 0.21 274);
+	--color-primary-text: oklch(0.74 0.13 274);
+	--color-destructive: oklch(0.58 0.22 28);
+	--color-destructive-text: oklch(0.74 0.15 28);
+	--color-on-solid: oklch(0.99 0 0);
+	--color-success: oklch(0.72 0.16 152);
+	--color-warning: oklch(0.78 0.16 75);
+
+	--radius-md: 0.5rem;
+	--radius-xl: 0.875rem;
+
+	--font-sans: 'Inter', 'Whitney', ui-sans-serif, system-ui, sans-serif;
+	--font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
+}
+
+@layer base {
+	* {
+		border-color: var(--color-border);
+	}
+
+	html {
+		color-scheme: dark;
+		scrollbar-color: var(--color-border) transparent;
+		scrollbar-gutter: stable;
+		accent-color: var(--color-primary);
+	}
+
+	html:has(dialog[open]) {
+		overflow: hidden;
+	}
+
+	body {
+		background-color: var(--color-background);
+		color: var(--color-foreground);
+		-webkit-font-smoothing: antialiased;
+	}
+
+	:focus-visible {
+		outline: 2px solid var(--color-ring);
+		outline-offset: 2px;
+	}
+
+	::selection {
+		background-color: var(--color-primary);
+		color: var(--color-on-solid);
+	}
+}
+
+/* Text that comes from a Markdown file, without classes. */
+@utility prose {
+	overflow-wrap: anywhere;
+
+	& > * + * {
+		margin-top: calc(var(--spacing) * 4);
+	}
+
+	& ul {
+		list-style: disc;
+		padding-left: calc(var(--spacing) * 5);
+	}
+
+	& a {
+		color: var(--color-primary-text);
+		text-decoration: underline;
+		text-underline-offset: 2px;
+	}
+}

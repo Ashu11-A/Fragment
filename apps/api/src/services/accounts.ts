@@ -8,7 +8,7 @@ import { Identity } from '../database/entity/Identity'
 import { Session } from '../database/entity/Session'
 import { User } from '../database/entity/User'
 import { accessToken, callbackQuery, discordUser, googleUser } from '../schemas/account'
-import type { OAuthService, Profile, Purpose } from '../types/account'
+import type { LoginFailure, OAuthService, Profile, Purpose } from '../types/account'
 
 /** Date of the last update written in LICENSE.pt-BR.md. */
 export const LICENSE_VERSION = '2025-03-01'
@@ -39,6 +39,13 @@ const providers = {
 export const random = () => randomBytes(32).toString('base64url')
 export const hash = (token: string) => createHash('sha256').update(token).digest('hex')
 
+/** Failure of a page of the login, which reaches the dashboard as a code. */
+export class LoginError extends Error {
+	constructor(readonly code: LoginFailure, options?: ErrorOptions) {
+		super(`Login failed: ${code}`, options)
+	}
+}
+
 /** Logins by other services, links between them and sessions. */
 class Accounts {
 	/** `flow` goes in a cookie, so that only this browser can finish what it started. */
@@ -58,14 +65,19 @@ class Accounts {
 		return { address: address.href, flow: [service, purpose, state, verifier].join('.') }
 	}
 
+	/** Purpose of the login that `flow` started. */
+	purpose(flow: string | undefined) {
+		return flow?.split('.')[1] as Purpose | undefined
+	}
+
 	/** Checks the return of the service against the `flow` of the browser and reads who signed in. */
 	async finish(service: OAuthService, flow: string | undefined, query: unknown) {
 		const [startedService, purpose, state, verifier] = flow?.split('.') ?? []
 		const { data } = callbackQuery.safeParse(query)
 		if (!data || !verifier || startedService !== service || data.state !== state) {
-			throw new TRPCError({ code: 'BAD_REQUEST', message: 'Este login não começou neste navegador ou já expirou. Tente de novo.' })
+			throw new LoginError('expired')
 		}
-		if (!data.code) throw new TRPCError({ code: 'BAD_REQUEST', message: `O login pelo ${providers[service].label} foi cancelado.` })
+		if (!data.code) throw new LoginError('cancelled')
 		return { purpose: purpose as Purpose, profile: await this.identify(service, data.code, verifier) }
 	}
 
@@ -90,13 +102,10 @@ class Accounts {
 	}
 
 	async link(userId: number, service: OAuthService, { externalId, email }: Profile) {
-		const { label } = providers[service]
 		const identity = await Identity.findOneBy({ service, externalId })
 		if (identity?.userId === userId) return
-		if (identity) throw new TRPCError({ code: 'CONFLICT', message: `Este login do ${label} já pertence a outra conta.` })
-		if (await Identity.existsBy({ userId, service })) {
-			throw new TRPCError({ code: 'CONFLICT', message: `Sua conta já tem um login do ${label}. Desvincule-o antes de usar outro.` })
-		}
+		if (identity) throw new LoginError('taken')
+		if (await Identity.existsBy({ userId, service })) throw new LoginError('linked')
 		await Identity.insert({ userId, service, externalId, email })
 	}
 
@@ -121,17 +130,21 @@ class Accounts {
 			return identity.userId
 		}
 		const known = email && await Identity.findOneBy({ email })
-		if (known) {
-			throw new TRPCError({
-				code: 'CONFLICT',
-				message: `Já existe uma conta com o e-mail deste login. Entre pelo ${providers[known.service].label} e vincule o ${providers[service].label} em Conta → Logins.`,
+		// Another first login of the same person can end after the first lookup, and here it is the owner of the e-mail.
+		if (known && known.service === service && known.externalId === externalId) return known.userId
+		if (known) throw new LoginError(`email-${known.service}`)
+		try {
+			return await dataSource.transaction(async manager => {
+				const user = await manager.save(User, { name, avatarUrl })
+				await manager.insert(Identity, { userId: user.id, service, externalId, email })
+				return user.id
 			})
+		} catch (error) {
+			// It can also end after the second lookup, and then the unique key refuses this one.
+			const winner = await Identity.findOneBy({ service, externalId })
+			if (winner) return winner.userId
+			throw error
 		}
-		return dataSource.transaction(async manager => {
-			const user = await manager.save(User, { name, avatarUrl })
-			await manager.insert(Identity, { userId: user.id, service, externalId, email })
-			return user.id
-		})
 	}
 
 	private async identify(service: OAuthService, code: string, verifier: string) {
@@ -156,7 +169,7 @@ class Accounts {
 			if (!response.ok) throw new Error(`${service} answered ${response.status} to ${action}`)
 			return schema.parse(await response.json())
 		} catch (cause) {
-			throw new TRPCError({ code: 'BAD_GATEWAY', message: `O ${providers[service].label} não confirmou o login. Tente de novo.`, cause })
+			throw new LoginError('unavailable', { cause })
 		}
 	}
 

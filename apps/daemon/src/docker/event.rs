@@ -7,10 +7,10 @@ use futures_util::{Stream, TryStreamExt, future::ready};
 
 use super::{Docker, PREFIX, container::GENERATION};
 
-/// A container of a bot that started or ended.
+/// A container of a bot that started, ended or was removed.
 pub struct Change {
 	pub bot: NonZeroU64,
-	/// `None` when it started.
+	/// `None` when it started or was removed.
 	pub ending: Option<Ending>,
 }
 
@@ -20,14 +20,14 @@ pub struct Ending {
 }
 
 impl Docker {
-	/// Each container of a bot that starts or ends from this call on. A Docker that does not answer
+	/// Each container of a bot that starts, ends or is removed from this call on. A Docker that does not answer
 	/// is an error here, and not in the stream.
 	pub async fn changes(&self) -> Result<impl Stream<Item = Result<Change>>> {
 		let since = Utc::now().format("%s%.9f").to_string();
 		self.client.ping().await.context("O Docker não respondeu")?;
 		let filters = HashMap::from([
 			("type", vec!["container"]),
-			("event", vec!["start", "die"]),
+			("event", vec!["start", "die", "destroy"]),
 			("label", vec![GENERATION]),
 		]);
 		let options = EventsOptionsBuilder::new()

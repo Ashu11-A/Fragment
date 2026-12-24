@@ -33,6 +33,16 @@ impl Docker {
 		Ok(self.inspect(&previous(bot)).await?.is_some())
 	}
 
+	/// The generations of the containers that a bot has: the current one and the one to return to.
+	pub async fn generations(&self, bot: NonZeroU64) -> Result<Vec<NonZeroU64>> {
+		let mut generations = Vec::new();
+		for container in [name(bot), previous(bot)] {
+			let container = self.inspect(&container).await?;
+			generations.extend(container.and_then(|container| container.generation));
+		}
+		Ok(generations)
+	}
+
 	/// Starts the created container in the place of the current one, already stopped and kept aside.
 	pub async fn replace(&self, spec: &InstanceSpec) -> Result<()> {
 		let bot = spec.bot_id;

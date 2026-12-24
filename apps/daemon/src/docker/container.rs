@@ -4,8 +4,8 @@ use anyhow::{Context, Result};
 use bollard::{
 	errors::Error,
 	models::{
-		ContainerCreateBody, ContainerState, HostConfig, Mount, MountType, RestartPolicy,
-		RestartPolicyNameEnum,
+		ContainerCreateBody, ContainerState, HostConfig, HostConfigLogConfig, Mount, MountType,
+		RestartPolicy, RestartPolicyNameEnum,
 	},
 	query_parameters::{
 		CreateContainerOptionsBuilder, InspectContainerOptions, RemoveContainerOptionsBuilder,
@@ -193,6 +193,7 @@ impl Docker {
 				cap_drop: Some(vec!["ALL".into()]),
 				security_opt: Some(vec!["no-new-privileges".into()]),
 				network_mode: Some(name.clone()),
+				log_config: Some(log_limit()),
 				restart_policy: Some(RestartPolicy {
 					name: Some(RestartPolicyNameEnum::ON_FAILURE),
 					maximum_retry_count: Some(ATTEMPTS),
@@ -216,5 +217,19 @@ impl Docker {
 			}),
 			..Default::default()
 		})
+	}
+}
+
+/// A plugin that prints without stopping does not fill the disk of the node.
+pub(super) fn log_limit() -> HostConfigLogConfig {
+	HostConfigLogConfig {
+		typ: Some("json-file".into()),
+		config: Some(
+			[
+				("max-size".into(), "1m".into()),
+				("max-file".into(), "2".into()),
+			]
+			.into(),
+		),
 	}
 }

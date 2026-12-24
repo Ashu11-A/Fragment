@@ -21,6 +21,9 @@ jobs:
       - run: bun test
       - name: Schemas gerados estão em dia
         run: bun run generate && git diff --exit-code
+      - name: Painel compila e a árvore de rotas está em dia
+        run: bun run build && git diff --exit-code
+        working-directory: apps/dashboard
   api:
     runs-on: ubuntu-latest
     timeout-minutes: 10

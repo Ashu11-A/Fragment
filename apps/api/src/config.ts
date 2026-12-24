@@ -1,6 +1,6 @@
 import { createPrivateKey } from 'node:crypto'
 import { readFileSync } from 'node:fs'
-import { join } from 'node:path'
+import { join, resolve } from 'node:path'
 import { parseEnv } from 'node:util'
 import { z } from 'zod'
 import type { Config } from './types/config'
@@ -49,6 +49,7 @@ const environment = z.object({
 	ADMIN_DISCORD_ID: z.string().regex(/^\d{17,20}$/, 'use o ID numérico da conta no Discord'),
 	DISCORD_OAUTH_URL: webUrl.optional(),
 	GOOGLE_OAUTH_URL: webUrl.optional(),
+	DASHBOARD_PATH: z.string().default(join(import.meta.dirname, '../../dashboard/dist')),
 })
 
 /** Ends the process when a variable is wrong. The message has the names, never the values. */
@@ -78,6 +79,7 @@ function readConfig(): Config {
 		discord: { id: env.DISCORD_CLIENT_ID, secret: env.DISCORD_CLIENT_SECRET, url: env.DISCORD_OAUTH_URL },
 		google: { id: env.GOOGLE_CLIENT_ID, secret: env.GOOGLE_CLIENT_SECRET, url: env.GOOGLE_OAUTH_URL },
 		adminDiscordId: env.ADMIN_DISCORD_ID,
+		dashboardPath: resolve(env.DASHBOARD_PATH),
 	}
 }
 

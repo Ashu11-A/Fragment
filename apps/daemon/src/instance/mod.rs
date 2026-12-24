@@ -21,7 +21,7 @@ use tracing::{info, warn};
 
 use crate::{
 	artifact::Artifacts,
-	docker::{Docker, Ending, State},
+	docker::{Container, Docker, Ending, State},
 	link::{Command, Link},
 	protocol::{
 		HelloResult, HelloResultPublicKeysItem, InspectParams, InstanceSpec, InstanceSpecState,
@@ -184,15 +184,16 @@ impl Instances {
 	}
 
 	async fn revive(self: Arc<Self>, spec: InstanceSpec) -> Result<()> {
-		if let Some(reason) = self.failure(&spec)? {
+		let current = self.docker.find(spec.bot_id).await?;
+		if let Some(reason) = self.failure(&spec, current.as_ref()).await? {
 			return self.fall_back(&spec, reason).await;
 		}
-		let Some(container) = self.docker.find(spec.bot_id).await? else {
-			return Ok(());
-		};
 		if spec.state == InstanceSpecState::Stopped {
 			return Ok(());
 		}
+		let Some(container) = current else {
+			return self.reconcile(spec).await;
+		};
 		// An older generation still serves while the update to the wanted one is not possible.
 		let is_wanted = container.generation == Some(spec.generation);
 		if container.state == State::Ended {
@@ -210,10 +211,14 @@ impl Instances {
 		self.observe(spec, None).await
 	}
 
-	/// Reports the state in which the container is by now, and the end that brought it there.
+	/// Reports the state in which the container is by now, and the end that brought it there. A
+	/// container removed by hand is created again.
 	async fn observe(self: Arc<Self>, spec: InstanceSpec, ending: Option<Ending>) -> Result<()> {
 		let Some(mut container) = self.docker.find(spec.bot_id).await? else {
-			return Ok(());
+			if spec.state == InstanceSpecState::Stopped {
+				return Ok(());
+			}
+			return self.reconcile(spec).await;
 		};
 		// The previous generation, back after a failure, does not hide that the wanted one failed.
 		if container.generation != Some(spec.generation) {
@@ -267,7 +272,7 @@ impl Instances {
 			self.report(&spec, InstanceStatusState::Stopped, None);
 			return Ok(());
 		}
-		if let Some(reason) = self.failure(&spec)? {
+		if let Some(reason) = self.failure(&spec, current.as_ref()).await? {
 			return self.fall_back(&spec, reason).await;
 		}
 		if let Some(container) = &current
@@ -324,6 +329,7 @@ impl Instances {
 			}
 			info!("Bot {} confirmado na geração {generation}", spec.bot_id);
 		}
+		self.clean(spec.bot_id).await;
 		Ok(())
 	}
 
@@ -350,7 +356,7 @@ impl Instances {
 	}
 
 	/// The failure is saved first, so that a daemon interrupted here continues the way back.
-	async fn fail(&self, spec: &InstanceSpec, reason: String) -> Result<()> {
+	async fn fail(self: &Arc<Self>, spec: &InstanceSpec, reason: String) -> Result<()> {
 		warn!("Bot {} falhou: {reason}", spec.bot_id);
 		lock(&self.store).fail(spec, &reason)?;
 		self.fall_back(spec, reason).await
@@ -358,17 +364,50 @@ impl Instances {
 
 	/// The API learns of the failure before the previous generation connects, and so does not take
 	/// its `ready` for the one of the new generation.
-	async fn fall_back(&self, spec: &InstanceSpec, reason: String) -> Result<()> {
+	async fn fall_back(self: &Arc<Self>, spec: &InstanceSpec, reason: String) -> Result<()> {
 		self.report(spec, InstanceStatusState::Failed, Some(reason));
-		self.docker.roll_back(spec).await
+		self.docker.roll_back(spec).await?;
+		self.clean(spec.bot_id).await;
+		Ok(())
 	}
 
 	fn is_confirmed(&self, bot: NonZeroU64, generation: NonZeroU64) -> Result<bool> {
 		lock(&self.store).is_confirmed(bot, generation)
 	}
 
-	fn failure(&self, spec: &InstanceSpec) -> Result<Option<String>> {
+	/// Why the wanted generation gave its place to an older one. Without an older one to return to,
+	/// the wanted one is tried again.
+	async fn failure(
+		&self,
+		spec: &InstanceSpec,
+		current: Option<&Container>,
+	) -> Result<Option<String>> {
+		let is_older =
+			current.is_some_and(|container| container.generation != Some(spec.generation));
+		if !is_older && !self.docker.has_previous(spec.bot_id).await? {
+			return Ok(None);
+		}
 		lock(&self.store).failure(spec)
+	}
+
+	/// Deletes the plugins that no container of the bot uses and the cached files that no bot wants.
+	/// What stays after an error only takes space: the next clean-up deletes it.
+	async fn clean(self: &Arc<Self>, bot: NonZeroU64) {
+		let generations = self.docker.generations(bot).await;
+		if let Err(error) = generations.and_then(|used| self.artifacts.prune_plugins(bot, &used)) {
+			warn!("Os plugins antigos do bot {bot} não foram apagados: {error:#}");
+		}
+		let instances = self.clone();
+		// The bot does not wait for a running inspection, which reads its file from the cache.
+		tokio::spawn(async move {
+			let _turn = instances.inspection.lock().await;
+			// Locked until the end: a spec that arrives now downloads its files after the deletion.
+			let store = lock(&instances.store);
+			let known = store.list();
+			if let Err(error) = known.and_then(|specs| instances.artifacts.prune_cache(&specs)) {
+				warn!("Os arquivos sem uso do cache não foram apagados: {error:#}");
+			}
+		});
 	}
 
 	/// Describes a plugin file. The message does not say the image, so it is the one of the bots of
@@ -403,12 +442,13 @@ impl Instances {
 			.wake();
 	}
 
-	async fn remove(&self, bot: NonZeroU64, delete_data: bool) -> Result<()> {
+	async fn remove(self: &Arc<Self>, bot: NonZeroU64, delete_data: bool) -> Result<()> {
 		let _turn = self.turn(bot).await;
 		self.docker.remove(bot, delete_data).await?;
 		lock(&self.store).forget(bot)?;
 		self.link.forget(bot);
 		lock(&self.monitors).remove(&bot);
+		self.clean(bot).await;
 		info!("Bot {bot} removido");
 		Ok(())
 	}

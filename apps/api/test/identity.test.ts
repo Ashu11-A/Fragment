@@ -45,7 +45,6 @@ test('a login with the e-mail of an account does not enter it', async () => {
 	const stranger = { id: randomUUID(), name: 'Stranger', email, verified: true }
 	const { response, session } = await signIn('google', stranger)
 	expect(session).toBeUndefined()
-	expect(response.statusCode).toBe(409)
-	expect(response.json().message).toContain('Entre pelo Discord e vincule o Google')
+	expect(response.headers.location).toBe('/login?error=email-discord')
 	expect(await Identity.existsBy({ service: 'google', externalId: stranger.id })).toBe(false)
 })
