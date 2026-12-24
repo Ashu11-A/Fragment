@@ -1,4 +1,4 @@
-import { useMutation, useQuery, useSuspenseQuery } from '@tanstack/react-query'
+import { useMutation, useSuspenseQuery } from '@tanstack/react-query'
 import { useNavigate } from '@tanstack/react-router'
 import { api, queryClient } from '../../shared/api'
 
@@ -26,8 +26,4 @@ export function useUnlinking() {
 			})
 		},
 	}))
-}
-
-export function usePlans() {
-	return useQuery(api.billing.plans.queryOptions())
 }

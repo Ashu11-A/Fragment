@@ -9,11 +9,11 @@ export const list = userProcedure.input(pluginsInput).output(pluginsOutput).quer
 	const releases = await PluginRelease.find({
 		where: { status: 'approved', plugin: { key: Raw(column => `LOCATE(:search, ${column})`, { search }) } },
 		relations: { plugin: { user: true } },
-		select: { id: true, version: true, createdAt: true, plugin: { id: true, key: true, user: { id: true, name: true } } },
+		select: { id: true, version: true, createdAt: true, plugin: { id: true, key: true, price: true, user: { id: true, name: true } } },
 		order: { plugin: { key: 'ASC' } },
 	})
 	return Array.from(Map.groupBy(releases, ({ plugin }) => plugin.key).values(), versions => {
 		const { plugin, version, createdAt } = sortReleases(versions)[0]!
-		return { key: plugin.key, creator: plugin.user.name, version, createdAt }
+		return { key: plugin.key, creator: plugin.user.name, version, createdAt, price: plugin.price }
 	})
 })

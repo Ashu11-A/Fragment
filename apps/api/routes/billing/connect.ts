@@ -13,8 +13,8 @@ export async function connect(app: FastifyInstance) {
 	app.setErrorHandler<Error>((error, request, reply) => {
 		const code = error instanceof LoginError ? error.code : 'internal'
 		if (code === 'internal' || code === 'unavailable') request.log.error(error)
-		// Without a session the billing screen does not open.
-		return reply.redirect(`${code === 'session' ? '/login' : '/billing'}?error=${code}`)
+		// Without a session the publishing screen does not open.
+		return reply.redirect(`${code === 'session' ? '/login' : '/publishing'}?error=${code}`)
 	})
 
 	app.get(`${PATH}/connect`, async (request, reply) => {
@@ -25,7 +25,7 @@ export async function connect(app: FastifyInstance) {
 	app.get(`${PATH}/callback`, async (request, reply) => {
 		reply.clearCookie('connection', { path: PATH })
 		await service.finish(await authenticate(request.cookies.session), request.cookies.connection, request.query)
-		return reply.redirect('/billing')
+		return reply.redirect('/publishing')
 	})
 }
 

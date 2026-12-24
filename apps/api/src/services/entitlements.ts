@@ -11,6 +11,8 @@ import { User } from '../database/entity/User'
 /** Between two choices of memory. */
 const MEMORY_STEP_MB = 512
 
+const decimal = new Intl.NumberFormat('pt-BR', { maximumFractionDigits: 1 })
+
 /** The only answer to what an account can do, by its plan and by what it bought. */
 class Entitlements {
 	/** The account stays locked until the transaction ends, so simultaneous requests are counted one by one. */
@@ -95,7 +97,7 @@ class Entitlements {
 		if (totalMemoryMb === null) return
 		const excess = await sumMemory(manager, ownerId) + addedMb - totalMemoryMb
 		if (excess <= 0) return
-		throw new TRPCError({ code: 'FORBIDDEN', message: `Os bots ligados passariam do total de ${totalMemoryMb} MB do plano ${name}. Libere ${excess} MB: desligue um bot ou diminua a memória dele.` })
+		throw new TRPCError({ code: 'FORBIDDEN', message: `Os bots ligados passariam do total de ${formatMemory(totalMemoryMb)} do plano ${name}. Libere ${formatMemory(excess)}: desligue um bot ou diminua a memória dele.` })
 	}
 }
 
@@ -104,9 +106,14 @@ function listOptions(minimum: number, maximum: number) {
 }
 
 function checkChoice({ name, memoryMb: minimum, maxMemoryMb }: Plan, choice: number) {
-	if (maxMemoryMb === null) throw new TRPCError({ code: 'FORBIDDEN', message: `A memória dos bots do plano ${name} é fixa em ${minimum} MB.` })
+	if (maxMemoryMb === null) throw new TRPCError({ code: 'FORBIDDEN', message: `A memória dos bots do plano ${name} é fixa em ${formatMemory(minimum)}.` })
 	if (listOptions(minimum, maxMemoryMb).includes(choice)) return
-	throw new TRPCError({ code: 'BAD_REQUEST', message: `Escolha de ${minimum} a ${maxMemoryMb} MB de memória, de ${MEMORY_STEP_MB} em ${MEMORY_STEP_MB} MB.` })
+	throw new TRPCError({ code: 'BAD_REQUEST', message: `Escolha de ${formatMemory(minimum)} a ${formatMemory(maxMemoryMb)} de memória, de ${formatMemory(MEMORY_STEP_MB)} em ${formatMemory(MEMORY_STEP_MB)}.` })
+}
+
+/** The same text as in the dashboard. */
+function formatMemory(memoryMb: number) {
+	return memoryMb < 1024 ? `${memoryMb} MB` : `${decimal.format(memoryMb / 1024)} GB`
 }
 
 /** Of the bots switched on. */

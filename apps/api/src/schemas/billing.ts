@@ -96,7 +96,7 @@ export const payoutsOutput = z.array(z.object({
 	createdAt: z.date(),
 }))
 
-/** The Mercado Pago account that receives the sales. Null when the creator never connected one. */
+/** The Mercado Pago account that receives the sales. Null when the creator never connected one or disconnected the last one. */
 export const connectionOutput = z.object({
 	/** Mercado Pago refused the renewal, and the creator has to connect again. */
 	lost: z.boolean(),

@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { describePrice } from '../../shared/payments'
 import { Badge } from '../../shared/ui/Badge'
 import { Button } from '../../shared/ui/Button'
 import { Confirmation } from '../../shared/ui/Confirmation'
@@ -7,6 +8,10 @@ import { ErrorState } from '../../shared/ui/ErrorState'
 import { PageHeader } from '../../shared/ui/PageHeader'
 import { Skeleton } from '../../shared/ui/Skeleton'
 import { StaleNotice } from '../../shared/ui/StaleNotice'
+import { ConnectionFailure, ConnectionSection } from './ConnectionSection'
+import { PayoutSection } from './PayoutSection'
+import { PriceForm } from './PriceForm'
+import { SaleSection } from './SaleSection'
 import { SubmissionForm } from './SubmissionForm'
 import { useOwnPlugins, useWithdrawal, type OwnPlugin, type Release } from './usePublishing'
 
@@ -19,14 +24,23 @@ const states = {
 	withdrawn: { label: 'Retirada', dot: 'bg-muted-foreground' },
 } satisfies Record<Release['status'], { label: string, dot: string }>
 
-export function PublishingScreen() {
+/** `failure` is the code of a connection with Mercado Pago that did not work. */
+export function PublishingScreen({ failure }: { failure?: string }) {
 	return (
-		<div className="max-w-3xl">
+		<>
 			<PageHeader title="Publicação" />
-			<SubmissionForm />
-			<h2 className="mt-8 mb-4 font-semibold">Seus plugins</h2>
-			<PluginList />
-		</div>
+			<div className="max-w-3xl space-y-8">
+				{failure !== undefined && <ConnectionFailure code={failure} />}
+				<SubmissionForm />
+				<section>
+					<h2 className="mb-4 font-semibold">Seus plugins</h2>
+					<PluginList />
+				</section>
+				<ConnectionSection />
+				<PayoutSection />
+				<SaleSection />
+			</div>
+		</>
 	)
 }
 
@@ -44,11 +58,18 @@ function PluginList() {
 	)
 }
 
-function PluginItem({ plugin: { key, releases } }: { plugin: OwnPlugin }) {
+function PluginItem({ plugin: { key, price, releases } }: { plugin: OwnPlugin }) {
 	const [withdrawing, setWithdrawing] = useState<string | null>(null)
+	const [isPricing, setPricing] = useState(false)
 	return (
 		<li className="rounded-xl border bg-card">
-			<h3 className="p-4 font-medium wrap-anywhere">{key}</h3>
+			<div className="flex flex-wrap items-center gap-x-4 gap-y-2 p-4">
+				<div className="min-w-0 flex-1">
+					<h3 className="font-medium wrap-anywhere">{key}</h3>
+					<p className="mt-0.5 text-sm tabular-nums text-muted-foreground">{describePrice(price)}</p>
+				</div>
+				<Button variant="secondary" size="sm" aria-label={`Mudar preço de ${key}`} onClick={() => setPricing(true)}>Mudar preço</Button>
+			</div>
 			<ul className="divide-y border-t">
 				{releases.map(({ version, status, reason, createdAt }) => (
 					<li key={version} className="px-4 py-3">
@@ -68,6 +89,7 @@ function PluginItem({ plugin: { key, releases } }: { plugin: OwnPlugin }) {
 					</li>
 				))}
 			</ul>
+			{isPricing && <PriceForm plugin={key} price={price} onClose={() => setPricing(false)} />}
 			{withdrawing && <WithdrawalDialog plugin={key} version={withdrawing} onClose={() => setWithdrawing(null)} />}
 		</li>
 	)

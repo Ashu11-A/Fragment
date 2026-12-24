@@ -121,7 +121,7 @@ class MercadoPago implements PaymentGateway {
 				external_reference: `purchase-${reference}`,
 				// Pix. The documentation of the split refuses transfers from other institutions.
 				payment_methods: { excluded_payment_types: [{ id: 'bank_transfer' }] },
-				back_urls: { success: returnUrl('success'), pending: returnUrl('success'), failure: returnUrl('cancelled') },
+				back_urls: { success: returnUrl('success', name), pending: returnUrl('success', name), failure: returnUrl('cancelled', name) },
 				auto_return: 'approved',
 				notification_url: new URL('/notifications/mercadopago', config.publicUrl).href,
 			},

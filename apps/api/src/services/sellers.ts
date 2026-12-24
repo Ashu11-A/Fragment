@@ -33,13 +33,21 @@ class Sellers {
 			externalId,
 			...encrypt(tokens),
 			lost: false,
+			disconnectedAt: null,
 			connectedAt: () => 'CURRENT_TIMESTAMP(6)',
 		}, ['externalId', 'userId'])
 	}
 
-	/** The last account connected, also when it is lost. */
-	current(userId: number) {
-		return Connection.findOne({ where: { userId }, order: { connectedAt: 'DESC' } })
+	/** The last account connected, also when it is lost. Null after a disconnection, because an older account must not receive the sales. */
+	async current(userId: number) {
+		const connection = await Connection.findOne({ where: { userId }, order: { connectedAt: 'DESC' } })
+		return connection?.disconnectedAt ? null : connection
+	}
+
+	/** Stops the next sales. The account stays saved, because the older sales still need it. */
+	async disconnect(userId: number) {
+		const connection = await this.current(userId)
+		if (connection) await Connection.update(connection.id, { disconnectedAt: new Date() })
 	}
 
 	/** The account that receives the next sales, or null when there is none to receive them. */
@@ -48,7 +56,7 @@ class Sellers {
 		return connection && !connection.lost && connection.expiresAt > new Date() ? connection : null
 	}
 
-	/** Renews the tokens close to the end, those of the older accounts included. */
+	/** Renews the tokens close to the end, those of the older and disconnected accounts included. */
 	async renew(log: FastifyBaseLogger) {
 		const connections = await Connection.findBy({ lost: false, expiresAt: LessThan(new Date(Date.now() + RENEWAL_MS)) })
 		for (const connection of connections) {

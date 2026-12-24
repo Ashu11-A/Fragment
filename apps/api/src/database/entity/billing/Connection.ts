@@ -37,4 +37,8 @@ export class Connection extends BaseEntity {
 	/** Microseconds, because the order decides which account receives the sales. */
 	@Column({ type: 'datetime', precision: 6 })
 	connectedAt!: Date
+
+	/** The creator stopped the sales through Mercado Pago. The tokens still serve the older sales. */
+	@Column({ type: 'datetime', nullable: true })
+	disconnectedAt!: Date | null
 }

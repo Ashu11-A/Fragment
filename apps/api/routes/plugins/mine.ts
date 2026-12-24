@@ -8,8 +8,8 @@ export const mine = userProcedure.output(minePluginsOutput).query(async ({ ctx }
 	const releases = await PluginRelease.find({
 		where: { plugin: { userId: ctx.user.id } },
 		relations: { plugin: true },
-		select: { id: true, version: true, status: true, reason: true, createdAt: true, plugin: { id: true, key: true } },
+		select: { id: true, version: true, status: true, reason: true, createdAt: true, plugin: { id: true, key: true, price: true } },
 		order: { plugin: { key: 'ASC' } },
 	})
-	return Array.from(Map.groupBy(releases, ({ plugin }) => plugin.key), ([key, versions]) => ({ key, releases: sortReleases(versions) }))
+	return Array.from(Map.groupBy(releases, ({ plugin }) => plugin.key), ([key, versions]) => ({ key, price: versions[0]!.plugin.price, releases: sortReleases(versions) }))
 })

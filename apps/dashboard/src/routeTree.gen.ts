@@ -15,6 +15,7 @@ import { Route as LoginRouteImport } from './routes/login'
 import { Route as SessionLicensedRouteImport } from './routes/_session/_licensed'
 import { Route as SessionLicensedAdminRouteImport } from './routes/_session/_licensed/_admin'
 import { Route as SessionLicensedAccountRouteImport } from './routes/_session/_licensed/account'
+import { Route as SessionLicensedBillingRouteImport } from './routes/_session/_licensed/billing'
 import { Route as SessionLicensedPublishingRouteImport } from './routes/_session/_licensed/publishing'
 import { Route as SessionLicensedBotsIndexRouteImport } from './routes/_session/_licensed/bots.index'
 import { Route as SessionLicensedBotsBotIdRouteImport } from './routes/_session/_licensed/bots.$botId'
@@ -22,6 +23,7 @@ import { Route as SessionLicensedBotsNewRouteImport } from './routes/_session/_l
 import { Route as SessionLicensedStoreIndexRouteImport } from './routes/_session/_licensed/store.index'
 import { Route as SessionLicensedStoreKeyRouteImport } from './routes/_session/_licensed/store.$key'
 import { Route as SessionLicensedAdminAdminNodesRouteImport } from './routes/_session/_licensed/_admin/admin.nodes'
+import { Route as SessionLicensedAdminAdminPaymentsRouteImport } from './routes/_session/_licensed/_admin/admin.payments'
 import { Route as SessionLicensedAdminAdminRuntimesRouteImport } from './routes/_session/_licensed/_admin/admin.runtimes'
 import { Route as SessionLicensedAdminAdminSubmissionsRouteImport } from './routes/_session/_licensed/_admin/admin.submissions'
 import { Route as SessionLicensedAdminAdminUsersRouteImport } from './routes/_session/_licensed/_admin/admin.users'
@@ -55,6 +57,11 @@ const SessionLicensedAdminRoute = SessionLicensedAdminRouteImport.update({
 const SessionLicensedAccountRoute = SessionLicensedAccountRouteImport.update({
   id: '/account',
   path: '/account',
+  getParentRoute: () => SessionLicensedRoute,
+} as any)
+const SessionLicensedBillingRoute = SessionLicensedBillingRouteImport.update({
+  id: '/billing',
+  path: '/billing',
   getParentRoute: () => SessionLicensedRoute,
 } as any)
 const SessionLicensedPublishingRoute =
@@ -95,6 +102,12 @@ const SessionLicensedAdminAdminNodesRoute =
   SessionLicensedAdminAdminNodesRouteImport.update({
     id: '/admin/nodes',
     path: '/admin/nodes',
+    getParentRoute: () => SessionLicensedAdminRoute,
+  } as any)
+const SessionLicensedAdminAdminPaymentsRoute =
+  SessionLicensedAdminAdminPaymentsRouteImport.update({
+    id: '/admin/payments',
+    path: '/admin/payments',
     getParentRoute: () => SessionLicensedAdminRoute,
   } as any)
 const SessionLicensedAdminAdminRuntimesRoute =
@@ -144,6 +157,7 @@ export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/login': typeof LoginRoute
   '/account': typeof SessionLicensedAccountRoute
+  '/billing': typeof SessionLicensedBillingRoute
   '/publishing': typeof SessionLicensedPublishingRoute
   '/bots/$botId': typeof SessionLicensedBotsBotIdRouteWithChildren
   '/bots/new': typeof SessionLicensedBotsNewRoute
@@ -151,6 +165,7 @@ export interface FileRoutesByFullPath {
   '/bots/': typeof SessionLicensedBotsIndexRoute
   '/store/': typeof SessionLicensedStoreIndexRoute
   '/admin/nodes': typeof SessionLicensedAdminAdminNodesRoute
+  '/admin/payments': typeof SessionLicensedAdminAdminPaymentsRoute
   '/admin/runtimes': typeof SessionLicensedAdminAdminRuntimesRoute
   '/admin/submissions': typeof SessionLicensedAdminAdminSubmissionsRoute
   '/admin/users': typeof SessionLicensedAdminAdminUsersRoute
@@ -163,12 +178,14 @@ export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/login': typeof LoginRoute
   '/account': typeof SessionLicensedAccountRoute
+  '/billing': typeof SessionLicensedBillingRoute
   '/publishing': typeof SessionLicensedPublishingRoute
   '/bots/new': typeof SessionLicensedBotsNewRoute
   '/store/$key': typeof SessionLicensedStoreKeyRoute
   '/bots': typeof SessionLicensedBotsIndexRoute
   '/store': typeof SessionLicensedStoreIndexRoute
   '/admin/nodes': typeof SessionLicensedAdminAdminNodesRoute
+  '/admin/payments': typeof SessionLicensedAdminAdminPaymentsRoute
   '/admin/runtimes': typeof SessionLicensedAdminAdminRuntimesRoute
   '/admin/submissions': typeof SessionLicensedAdminAdminSubmissionsRoute
   '/admin/users': typeof SessionLicensedAdminAdminUsersRoute
@@ -185,6 +202,7 @@ export interface FileRoutesById {
   '/_session/_licensed': typeof SessionLicensedRouteWithChildren
   '/_session/_licensed/_admin': typeof SessionLicensedAdminRouteWithChildren
   '/_session/_licensed/account': typeof SessionLicensedAccountRoute
+  '/_session/_licensed/billing': typeof SessionLicensedBillingRoute
   '/_session/_licensed/publishing': typeof SessionLicensedPublishingRoute
   '/_session/_licensed/bots/$botId': typeof SessionLicensedBotsBotIdRouteWithChildren
   '/_session/_licensed/bots/new': typeof SessionLicensedBotsNewRoute
@@ -192,6 +210,7 @@ export interface FileRoutesById {
   '/_session/_licensed/bots/': typeof SessionLicensedBotsIndexRoute
   '/_session/_licensed/store/': typeof SessionLicensedStoreIndexRoute
   '/_session/_licensed/_admin/admin/nodes': typeof SessionLicensedAdminAdminNodesRoute
+  '/_session/_licensed/_admin/admin/payments': typeof SessionLicensedAdminAdminPaymentsRoute
   '/_session/_licensed/_admin/admin/runtimes': typeof SessionLicensedAdminAdminRuntimesRoute
   '/_session/_licensed/_admin/admin/submissions': typeof SessionLicensedAdminAdminSubmissionsRoute
   '/_session/_licensed/_admin/admin/users': typeof SessionLicensedAdminAdminUsersRoute
@@ -206,6 +225,7 @@ export interface FileRouteTypes {
     | '/'
     | '/login'
     | '/account'
+    | '/billing'
     | '/publishing'
     | '/bots/$botId'
     | '/bots/new'
@@ -213,6 +233,7 @@ export interface FileRouteTypes {
     | '/bots/'
     | '/store/'
     | '/admin/nodes'
+    | '/admin/payments'
     | '/admin/runtimes'
     | '/admin/submissions'
     | '/admin/users'
@@ -225,12 +246,14 @@ export interface FileRouteTypes {
     | '/'
     | '/login'
     | '/account'
+    | '/billing'
     | '/publishing'
     | '/bots/new'
     | '/store/$key'
     | '/bots'
     | '/store'
     | '/admin/nodes'
+    | '/admin/payments'
     | '/admin/runtimes'
     | '/admin/submissions'
     | '/admin/users'
@@ -246,6 +269,7 @@ export interface FileRouteTypes {
     | '/_session/_licensed'
     | '/_session/_licensed/_admin'
     | '/_session/_licensed/account'
+    | '/_session/_licensed/billing'
     | '/_session/_licensed/publishing'
     | '/_session/_licensed/bots/$botId'
     | '/_session/_licensed/bots/new'
@@ -253,6 +277,7 @@ export interface FileRouteTypes {
     | '/_session/_licensed/bots/'
     | '/_session/_licensed/store/'
     | '/_session/_licensed/_admin/admin/nodes'
+    | '/_session/_licensed/_admin/admin/payments'
     | '/_session/_licensed/_admin/admin/runtimes'
     | '/_session/_licensed/_admin/admin/submissions'
     | '/_session/_licensed/_admin/admin/users'
@@ -312,6 +337,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof SessionLicensedAccountRouteImport
       parentRoute: typeof SessionLicensedRoute
     }
+    '/_session/_licensed/billing': {
+      id: '/_session/_licensed/billing'
+      path: '/billing'
+      fullPath: '/billing'
+      preLoaderRoute: typeof SessionLicensedBillingRouteImport
+      parentRoute: typeof SessionLicensedRoute
+    }
     '/_session/_licensed/publishing': {
       id: '/_session/_licensed/publishing'
       path: '/publishing'
@@ -359,6 +391,13 @@ declare module '@tanstack/react-router' {
       path: '/admin/nodes'
       fullPath: '/admin/nodes'
       preLoaderRoute: typeof SessionLicensedAdminAdminNodesRouteImport
+      parentRoute: typeof SessionLicensedAdminRoute
+    }
+    '/_session/_licensed/_admin/admin/payments': {
+      id: '/_session/_licensed/_admin/admin/payments'
+      path: '/admin/payments'
+      fullPath: '/admin/payments'
+      preLoaderRoute: typeof SessionLicensedAdminAdminPaymentsRouteImport
       parentRoute: typeof SessionLicensedAdminRoute
     }
     '/_session/_licensed/_admin/admin/runtimes': {
@@ -415,6 +454,7 @@ declare module '@tanstack/react-router' {
 
 interface SessionLicensedAdminRouteChildren {
   SessionLicensedAdminAdminNodesRoute: typeof SessionLicensedAdminAdminNodesRoute
+  SessionLicensedAdminAdminPaymentsRoute: typeof SessionLicensedAdminAdminPaymentsRoute
   SessionLicensedAdminAdminRuntimesRoute: typeof SessionLicensedAdminAdminRuntimesRoute
   SessionLicensedAdminAdminSubmissionsRoute: typeof SessionLicensedAdminAdminSubmissionsRoute
   SessionLicensedAdminAdminUsersRoute: typeof SessionLicensedAdminAdminUsersRoute
@@ -422,6 +462,8 @@ interface SessionLicensedAdminRouteChildren {
 
 const SessionLicensedAdminRouteChildren: SessionLicensedAdminRouteChildren = {
   SessionLicensedAdminAdminNodesRoute: SessionLicensedAdminAdminNodesRoute,
+  SessionLicensedAdminAdminPaymentsRoute:
+    SessionLicensedAdminAdminPaymentsRoute,
   SessionLicensedAdminAdminRuntimesRoute:
     SessionLicensedAdminAdminRuntimesRoute,
   SessionLicensedAdminAdminSubmissionsRoute:
@@ -456,6 +498,7 @@ const SessionLicensedBotsBotIdRouteWithChildren =
 interface SessionLicensedRouteChildren {
   SessionLicensedAdminRoute: typeof SessionLicensedAdminRouteWithChildren
   SessionLicensedAccountRoute: typeof SessionLicensedAccountRoute
+  SessionLicensedBillingRoute: typeof SessionLicensedBillingRoute
   SessionLicensedPublishingRoute: typeof SessionLicensedPublishingRoute
   SessionLicensedBotsBotIdRoute: typeof SessionLicensedBotsBotIdRouteWithChildren
   SessionLicensedBotsNewRoute: typeof SessionLicensedBotsNewRoute
@@ -467,6 +510,7 @@ interface SessionLicensedRouteChildren {
 const SessionLicensedRouteChildren: SessionLicensedRouteChildren = {
   SessionLicensedAdminRoute: SessionLicensedAdminRouteWithChildren,
   SessionLicensedAccountRoute: SessionLicensedAccountRoute,
+  SessionLicensedBillingRoute: SessionLicensedBillingRoute,
   SessionLicensedPublishingRoute: SessionLicensedPublishingRoute,
   SessionLicensedBotsBotIdRoute: SessionLicensedBotsBotIdRouteWithChildren,
   SessionLicensedBotsNewRoute: SessionLicensedBotsNewRoute,

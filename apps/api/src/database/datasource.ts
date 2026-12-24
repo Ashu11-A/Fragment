@@ -22,6 +22,7 @@ import { Session } from './entity/Session'
 import { Setting } from './entity/Setting'
 import { User } from './entity/User'
 import { Billing1766587423000 } from './migration/Billing'
+import { Disconnection1766793600000 } from './migration/Disconnection'
 import { Distribution1766534400000 } from './migration/Distribution'
 import { Initial1766448000000 } from './migration/Initial'
 import { Memory1766620800000 } from './migration/Memory'
@@ -46,7 +47,7 @@ export const dataSource = new DataSource({
 		Activity, Bot, BotPlugin, File, Identity, Key, Node, Plan, Plugin, PluginRelease, Rollout, Runtime, Session, Setting, User,
 		Connection, PaymentEvent, Payout, Purchase, Subscription,
 	],
-	migrations: [Initial1766448000000, Distribution1766534400000, Billing1766587423000, Memory1766620800000, Rollout1766707200000],
+	migrations: [Initial1766448000000, Distribution1766534400000, Billing1766587423000, Memory1766620800000, Rollout1766707200000, Disconnection1766793600000],
 	migrationsRun: true,
 	synchronize: false,
 })

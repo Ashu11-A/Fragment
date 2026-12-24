@@ -26,12 +26,12 @@ const published = z.object({
 	/** The newest one that is published. */
 	version: z.string(),
 	createdAt: z.date(),
+	/** In cents of real. Zero is free. */
+	price: z.int(),
 })
 export const pluginsOutput = z.array(published)
 export const pluginOutput = published.extend({
 	manifest,
-	/** In cents of real. Zero is free. */
-	price: z.int(),
 	/** Where it can be bought. Empty when it is free. */
 	services: z.array(paymentService),
 	/** Whether the account can install it: it is free, the account created it or bought it. */
@@ -40,6 +40,8 @@ export const pluginOutput = published.extend({
 
 export const minePluginsOutput = z.array(z.object({
 	key: z.string(),
+	/** In cents of real. Zero is free. */
+	price: z.int(),
 	releases: z.array(z.object({
 		version: z.string(),
 		status: z.enum(['pending', 'approved', 'refused', 'withdrawn'] satisfies ReleaseStatus[]),

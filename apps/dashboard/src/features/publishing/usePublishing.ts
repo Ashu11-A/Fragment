@@ -3,6 +3,7 @@ import { api, pollInterval, queryClient, Refusal, type Outputs } from '../../sha
 
 export type OwnPlugin = Outputs['plugins']['mine'][number]
 export type Release = OwnPlugin['releases'][number]
+export type Sale = Outputs['billing']['sales']['sales'][number]
 
 /** Asks again from time to time, because the review happens in another account. */
 export function useOwnPlugins() {
@@ -17,7 +18,29 @@ export function useWithdrawal() {
 	return useMutation(api.plugins.withdraw.mutationOptions({ onSuccess: refresh }))
 }
 
-/** The store changes too: a withdrawn version leaves it. */
+export function usePriceChange() {
+	return useMutation(api.plugins.setPrice.mutationOptions({ onSuccess: refresh }))
+}
+
+export function useSales() {
+	return useQuery(api.billing.sales.queryOptions())
+}
+
+export function usePayouts() {
+	return useQuery(api.billing.payouts.queryOptions())
+}
+
+export function useConnection() {
+	return useQuery(api.billing.connection.queryOptions())
+}
+
+export function useDisconnection() {
+	return useMutation(api.billing.disconnect.mutationOptions({
+		onSuccess: () => Promise.all([queryClient.invalidateQueries(api.billing.connection.queryFilter()), refresh()]),
+	}))
+}
+
+/** The store changes too: the versions, the price and the payment services of a plugin appear in it. */
 const refresh = () => queryClient.invalidateQueries(api.plugins.pathFilter())
 
 /** Outside tRPC, because the CLI sends its files to the same address. */

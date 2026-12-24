@@ -1,5 +1,5 @@
 import { Link, linkOptions } from '@tanstack/react-router'
-import { Bot, CircleUser, ClipboardCheck, Container, Server, Store, Upload, Users } from 'lucide-react'
+import { Bot, CircleUser, ClipboardCheck, Container, HandCoins, Server, Store, Upload, Users } from 'lucide-react'
 import { Avatar } from '../../shared/ui/Avatar'
 import { useAccount } from '../auth/useAccount'
 
@@ -13,6 +13,7 @@ const personal = [
 const administration = [
 	{ link: linkOptions({ to: '/admin/nodes' }), label: 'Nodes', Icon: Server },
 	{ link: linkOptions({ to: '/admin/users' }), label: 'Usuários', Icon: Users },
+	{ link: linkOptions({ to: '/admin/payments' }), label: 'Pagamentos', Icon: HandCoins },
 	{ link: linkOptions({ to: '/admin/submissions' }), label: 'Análise de plugins', Icon: ClipboardCheck },
 	{ link: linkOptions({ to: '/admin/runtimes' }), label: 'Versões do bot', Icon: Container },
 ]

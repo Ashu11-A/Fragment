@@ -10,7 +10,7 @@ import { SearchForm } from '../../shared/ui/SearchForm'
 import { Skeleton } from '../../shared/ui/Skeleton'
 import { StaleNotice } from '../../shared/ui/StaleNotice'
 import { services } from '../auth/services'
-import { usePlans } from '../auth/useAccount'
+import { usePlans } from '../billing/useBilling'
 import { PlanDialog } from './PlanDialog'
 import { useUserList, type User, type UserSearch } from './useUsers'
 

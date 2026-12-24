@@ -149,6 +149,19 @@ async function publish() {
 	return { creator, plugin }
 }
 
+/** Saves a Mercado Pago account of a creator and returns its id. */
+async function connect(userId: number, connectedAt: Date) {
+	const { identifiers: [connection] } = await Connection.insert({
+		userId,
+		externalId: randomUUID(),
+		accessToken: vault.encrypt('access'),
+		refreshToken: vault.encrypt('refresh'),
+		expiresAt: PERIOD_END,
+		connectedAt,
+	})
+	return connection!.id as number
+}
+
 /** Delivers a notification about an item and returns the status of the answer. */
 async function deliver(service: PaymentService, item: string, id: string, secret = config[service]!.webhookSecret) {
 	const time = NOW.getTime() / 1000
@@ -205,14 +218,7 @@ test('a sale enters a single payout, registered in sequence or at the same time'
 // CRIT-2. Nothing else would warn: the customer does not complain.
 test.each(['stripe', 'mercadopago'] as const)('only a signed notification of a paid checkout credits, and only once (%s)', async service => {
 	const { creator, plugin } = await publish()
-	await Connection.insert({
-		userId: creator.id,
-		externalId: randomUUID(),
-		accessToken: vault.encrypt('access'),
-		refreshToken: vault.encrypt('refresh'),
-		expiresAt: PERIOD_END,
-		connectedAt: NOW,
-	})
+	await connect(creator.id, NOW)
 	const buyer = await User.save({ name: 'Buyer' })
 	const node = await Node.save({ name: 'Node', tokenHash: randomUUID() })
 	const bot = await Bot.save({ name: 'Bot', token: 'encrypted', userId: buyer.id, nodeId: node.id })
@@ -251,4 +257,21 @@ test.each(['stripe', 'mercadopago'] as const)('only a signed notification of a p
 	expect(await deliver(service, subscription, charge)).toBe(204)
 	expect(await Subscription.findBy({ userId: buyer.id })).toEqual([active])
 	expect(refunds).toBeEmpty()
+})
+
+// CRIT-1 of the payment screens. Nothing else would warn: the sale looks normal, but another account receives it.
+test('a disconnection stops the sales through Mercado Pago and keeps the accounts of the older sales', async () => {
+	const { creator, plugin } = await publish()
+	const buyer = await User.save({ name: 'Buyer' })
+	const accounts = [await connect(creator.id, new Date(NOW.getTime() - 1000)), await connect(creator.id, NOW)]
+	const sales = await Promise.all(accounts.map(connectionId => Purchase.save({
+		userId: buyer.id, pluginId: plugin.id, service: 'mercadopago', connectionId, amount: PRICE, fee: PRICE - SHARE, share: SHARE, status: 'paid', paidAt: NOW,
+	})))
+	const listServices = async () => (await signIn(buyer).plugins.get({ key: plugin.key })).services
+	expect(await listServices()).toEqual(['stripe', 'mercadopago'])
+
+	await signIn(creator).billing.disconnect()
+	expect(await listServices()).toEqual(['stripe'])
+	const connectionOf = async ({ id }: Purchase) => (await Purchase.findOneOrFail({ where: { id }, relations: { connection: true } })).connection?.id
+	expect(await Promise.all(sales.map(connectionOf))).toEqual(accounts)
 })

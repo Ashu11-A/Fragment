@@ -42,6 +42,8 @@ Abra `apps/api/.env` e troque os valores. Os comentários do arquivo dizem como 
 | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | do cliente OAuth criado no [console do Google](https://console.cloud.google.com/apis/credentials) |
 | `ADMIN_DISCORD_ID` | o ID da sua conta no Discord. Ela vira administradora quando entra no painel |
 
+As variáveis de cobrança são opcionais e ficam em [Receber pagamentos](#receber-pagamentos).
+
 Cadastre em cada serviço o endereço de retorno do login:
 
 - Discord: `https://painel.exemplo.com/auth/discord/callback`
@@ -68,6 +70,70 @@ docker compose --env-file apps/api/.env up --detach --build
 O comando monta a imagem, inicia o MariaDB e depois a API, que cria as tabelas. Os dois voltam sozinhos quando o servidor reinicia.
 
 Abra `https://painel.exemplo.com/login` e entre com a conta do Discord de `ADMIN_DISCORD_ID`. Se a página não abrir, veja o motivo no registro da API, que também diz qual variável do `.env` está errada:
+
+```sh
+docker compose --env-file apps/api/.env logs api
+```
+
+### Receber pagamentos
+
+Os planos pagos e os plugins pagos são cobrados pelo Stripe, pelo Mercado Pago ou pelos dois. Um serviço sem as variáveis dele não é oferecido no painel. Com só uma parte delas, a API não inicia.
+
+No `apps/api/.env`, estas variáveis começam comentadas: tire o `# ` do início de cada linha que preencher.
+
+Nos endereços abaixo, troque `<PUBLIC_URL>` pelo valor dessa variável no `.env`.
+
+#### Stripe
+
+1. No painel do Stripe, em **Desenvolvedores > Webhooks**, crie um destino com o endereço `<PUBLIC_URL>/notifications/stripe` e estes eventos:
+
+	- `checkout.session.completed`
+	- `checkout.session.async_payment_succeeded`
+	- `checkout.session.async_payment_failed`
+	- `checkout.session.expired`
+	- `invoice.paid`
+	- `invoice.payment_failed`
+	- `customer.subscription.updated`
+	- `customer.subscription.deleted`
+	- `charge.refunded`
+	- `refund.failed`
+	- `charge.dispute.created`
+	- `charge.dispute.updated`
+	- `charge.dispute.funds_withdrawn`
+	- `charge.dispute.closed`
+
+2. Preencha no `apps/api/.env`:
+
+	| Variável | Valor |
+	|---|---|
+	| `STRIPE_SECRET_KEY` | a chave secreta, de **Desenvolvedores > Chaves de API** |
+	| `STRIPE_WEBHOOK_SECRET` | o segredo de assinatura do destino criado no passo 1 |
+
+#### Mercado Pago
+
+1. Em [Suas integrações](https://www.mercadopago.com.br/developers/panel/app), abra a aplicação e cadastre `<PUBLIC_URL>/auth/mercadopago/callback` como endereço de retorno do OAuth. É por ele que os criadores conectam a conta deles.
+2. Em **Webhooks > Configurar notificações**, cadastre o endereço `<PUBLIC_URL>/notifications/mercadopago` e escolha os eventos que enviam estes tipos:
+
+	- `payment`: pagamentos;
+	- `topic_chargebacks_wh`: contestações;
+	- `subscription_authorized_payment`: cobranças mensais das assinaturas;
+	- `subscription_preapproval`: mudanças nas assinaturas.
+
+3. Preencha no `apps/api/.env`:
+
+	| Variável | Valor |
+	|---|---|
+	| `MERCADOPAGO_ACCESS_TOKEN` | o Access Token, de **Credenciais de produção** |
+	| `MERCADOPAGO_WEBHOOK_SECRET` | a assinatura secreta, de **Webhooks > Configurar notificações** |
+	| `MERCADOPAGO_CLIENT_ID`, `MERCADOPAGO_CLIENT_SECRET` | o Client ID e o Client Secret, de **Credenciais de produção** |
+
+#### Aplicar a mudança
+
+```sh
+docker compose --env-file apps/api/.env up --detach
+```
+
+O comando recria o contêiner da API com as variáveis novas. Se ela não iniciar, o registro diz qual variável falta:
 
 ```sh
 docker compose --env-file apps/api/.env logs api

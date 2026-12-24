@@ -10,7 +10,9 @@ export function isReturned(payment: Payment) {
 	return ['refunded', 'disputed'].includes(readStatus(payment))
 }
 
-/** Where the browser goes after a checkout. It never changes a state. */
-export function returnUrl(checkout: 'success' | 'cancelled') {
-	return new URL(`/billing?checkout=${checkout}`, config.publicUrl).href
+/** Where the browser goes after a checkout, with the key of the plugin that was for sale. It never changes a state. */
+export function returnUrl(checkout: 'success' | 'cancelled', plugin?: string) {
+	// In quotes, because the router of the dashboard reads a key such as `1e5` as a number.
+	const query = new URLSearchParams({ checkout, ...plugin && { plugin: JSON.stringify(plugin) } })
+	return new URL(`/billing?${query}`, config.publicUrl).href
 }

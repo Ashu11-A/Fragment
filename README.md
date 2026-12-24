@@ -21,7 +21,7 @@ O Fragment hospeda bots do Discord feitos de plugins. Cada bot roda em um contê
 - **Node:** servidor em que os bots rodam. O daemon do Fragment, instalado nele, cuida dos contêineres.
 - **Plugin:** um pacote em TypeScript com comandos, eventos e tabelas.
 
-O plugin oficial [`tickets`](plugins/tickets) faz atendimento por tickets. Planos pagos chegam nas próximas entregas.
+O plugin oficial [`tickets`](plugins/tickets) faz atendimento por tickets. Os planos pagos, Pro e Enterprise, aumentam os limites de bots, plugins, memória e CPU, com cobrança mensal pelo Stripe ou pelo Mercado Pago.
 
 ## Requisitos
 

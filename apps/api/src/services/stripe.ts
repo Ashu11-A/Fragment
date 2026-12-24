@@ -99,7 +99,7 @@ class Stripe implements PaymentGateway {
 			mode: 'payment',
 			[`metadata[${REFERENCE}]`]: String(reference),
 			[`payment_intent_data[metadata][${REFERENCE}]`]: String(reference),
-		})
+		}, name)
 	}
 
 	/** At the end of the period when it is paid, and at once when it is not, because Stripe would keep trying to charge it. */
@@ -264,7 +264,7 @@ class Stripe implements PaymentGateway {
 		return this.request('GET', `/v1/payment_intents/${id}`, paymentIntent, { 'expand[]': 'latest_charge' })
 	}
 
-	private async openCheckout(name: string, price: number, params: Record<string, string>) {
+	private async openCheckout(name: string, price: number, params: Record<string, string>, plugin?: string) {
 		const { url } = await this.request('POST', '/v1/checkout/sessions', checkoutPage, {
 			'line_items[0][quantity]': '1',
 			'line_items[0][price_data][currency]': CURRENCY.toLowerCase(),
@@ -273,8 +273,8 @@ class Stripe implements PaymentGateway {
 			// Without it, the buyer could pay in another currency.
 			'adaptive_pricing[enabled]': 'false',
 			'locale': 'pt-BR',
-			'success_url': returnUrl('success'),
-			'cancel_url': returnUrl('cancelled'),
+			'success_url': returnUrl('success', plugin),
+			'cancel_url': returnUrl('cancelled', plugin),
 			...params,
 		})
 		return url
